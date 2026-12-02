@@ -39,32 +39,71 @@
 		if (email.trim()) subscribed = true;
 	}
 
-	// ---- signature interaction: live BTC price chart ----
-	// Deterministic 90-point walk so SSR + client match; redraws on hover scrub.
-	const chartPts = (() => {
-		const n = 90;
-		const out: number[] = [];
-		let seed = 1337;
+	// ============================================================
+	//  SIGNATURE INTERACTION — the live BTC price chart
+	//  A single, restrained hero: an on-load draw-in of the line,
+	//  a crosshair + floating tooltip on scrub, tweened numbers, and
+	//  timeframes that actually reshape a *deterministic* walk so
+	//  SSR and client render identically (no hydration mismatch).
+	// ============================================================
+	const W = 560;
+	const H = 168;
+	const N = 96; // samples per series
+
+	// close price "now" is the anchor every timeframe lands on.
+	const SPOT = 60940;
+
+	// Deterministic LCG seeded per timeframe → identical on server & client.
+	function series(seed0: number, drift: number, amp: number, vol: number): number[] {
+		let seed = seed0;
 		const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+		const out: number[] = [];
 		let noise = 0;
-		for (let i = 0; i < n; i++) {
-			const t = i / (n - 1);
+		for (let i = 0; i < N; i++) {
+			const t = i / (N - 1);
 			// rising baseline with a late-session acceleration (ease-in curve)
-			const base = 54100 + 6200 * (0.35 * t + 0.65 * t * t);
-			noise = noise * 0.72 + (rnd() - 0.5) * 520; // smooth, mean-reverting wiggle
-			out.push(Math.round(base + noise));
+			const base = (SPOT - drift) + drift * (0.32 * t + 0.68 * t * t);
+			noise = noise * 0.74 + (rnd() - 0.5) * vol;
+			// a gentle long-wave so each frame has its own character
+			const wave = Math.sin(t * Math.PI * (1.2 + amp)) * amp * 90;
+			out.push(Math.round(base + noise + wave));
 		}
-		out[n - 1] = 60940;
+		out[N - 1] = SPOT; // every timeframe ends on the spot price
 		return out;
-	})();
-	const chartMin = Math.min(...chartPts);
-	const chartMax = Math.max(...chartPts);
-	const W = 520;
-	const H = 150;
-	function x(i: number) { return (i / (chartPts.length - 1)) * W; }
-	function y(val: number) { return H - ((val - chartMin) / (chartMax - chartMin)) * H; }
-	const linePath = chartPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(' ');
-	const areaPath = `${linePath} L${W},${H} L0,${H} Z`;
+	}
+	const seriesByTf: Record<string, number[]> = {
+		'1H': series(733, 480, 1.4, 150),
+		'24H': series(1337, 1840, 2.0, 420),
+		'7D': series(911, 5200, 2.6, 900),
+		'1M': series(421, 9800, 1.8, 1500),
+		'1Y': series(2027, 41200, 1.2, 2600)
+	};
+	const deltaByTf: Record<string, string> = {
+		'1H': '+0.4%', '24H': '+3.1%', '7D': '+6.9%', '1M': '+19.2%', '1Y': '+2.3×'
+	};
+	const timeframes = ['1H', '24H', '7D', '1M', '1Y'];
+	let activeTf = $state('24H');
+
+	const chartPts = $derived(seriesByTf[activeTf]);
+	const chartMin = $derived(Math.min(...chartPts));
+	const chartMax = $derived(Math.max(...chartPts));
+	const openPrice = $derived(chartPts[0]);
+
+	function x(i: number) { return (i / (N - 1)) * W; }
+	function y(val: number, lo: number, hi: number) {
+		// 10% headroom so the line never kisses the frame edges
+		const pad = (hi - lo) * 0.1 || 1;
+		return H - ((val - (lo - pad)) / ((hi + pad) - (lo - pad))) * H;
+	}
+	const linePath = $derived(
+		chartPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p, chartMin, chartMax).toFixed(1)}`).join(' ')
+	);
+	const areaPath = $derived(`${linePath} L${W},${H} L0,${H} Z`);
+
+	// draw-in: measured path length drives stroke-dashoffset → 0 on mount.
+	let lineEl = $state<SVGPathElement | null>(null);
+	let drawn = $state(false);
+	let pathLen = $state(1200);
 
 	// hover scrub
 	let hoverIdx = $state<number | null>(null);
@@ -73,15 +112,89 @@
 		if (!chartEl) return;
 		const r = chartEl.getBoundingClientRect();
 		const px = (e.clientX - r.left) / r.width;
-		hoverIdx = Math.max(0, Math.min(chartPts.length - 1, Math.round(px * (chartPts.length - 1))));
+		hoverIdx = Math.max(0, Math.min(N - 1, Math.round(px * (N - 1))));
 	}
-	const activeIdx = $derived(hoverIdx ?? chartPts.length - 1);
+	const activeIdx = $derived(hoverIdx ?? N - 1);
 	const activePrice = $derived(chartPts[activeIdx]);
-	const timeframes = ['1H', '24H', '7D', '1M', '1Y'];
-	let activeTf = $state('24H');
+	const activeX = $derived(x(activeIdx));
+	const activeY = $derived(y(activePrice, chartMin, chartMax));
+	// delta of the scrubbed point vs the session open (real number, with sign)
+	const scrubDelta = $derived(((activePrice - openPrice) / openPrice) * 100);
 
-	// ---- scroll-reveal (restrained): add .in when a [data-reveal] enters view ----
+	// tweened "big" price so the headline figure counts up on load and
+	// glides when you jump timeframes (never during scrub — that must be 1:1).
+	let shownPrice = $state(SPOT);
+	let priceRaf = 0;
+	function tweenPriceTo(target: number) {
+		if (reducedMotion || typeof requestAnimationFrame === 'undefined') { shownPrice = target; return; }
+		cancelAnimationFrame(priceRaf);
+		const from = shownPrice;
+		const lo = Math.min(from, target);
+		const hi = Math.max(from, target);
+		let start = -1;
+		const dur = 520;
+		const step = (t: number) => {
+			if (start < 0) start = t;
+			const k = Math.min(1, Math.max(0, (t - start) / dur));
+			const e = 1 - Math.pow(1 - k, 3); // easeOutCubic
+			// clamp hard so a janky clock (virtual time, tab resume) can never overshoot
+			shownPrice = Math.min(hi, Math.max(lo, Math.round(from + (target - from) * e)));
+			if (k < 1) priceRaf = requestAnimationFrame(step);
+			else shownPrice = target;
+		};
+		priceRaf = requestAnimationFrame(step);
+	}
+	// headline figure: exact while scrubbing, tweened otherwise.
+	const headlinePrice = $derived(hoverIdx !== null ? activePrice : shownPrice);
+
+	// honor the OS "reduce motion" setting for every added animation.
+	let reducedMotion = false;
+	if (typeof window !== 'undefined') {
+		reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	}
+
+	// when you jump timeframes, glide the headline figure to the new spot
+	// (which is always SPOT) and replay the line draw-in once.
+	$effect(() => {
+		activeTf; // track
+		if (!drawn) return;
+		tweenPriceTo(SPOT);
+	});
+
 	onMount(() => {
+		let settle = 0;
+		// --- signature chart: draw-in on load ---
+		if (lineEl) {
+			try { pathLen = lineEl.getTotalLength(); } catch { /* jsdom/SSR guard */ }
+		}
+		// snap to the finished chart immediately if we can't (or shouldn't) animate:
+		// reduced-motion, a backgrounded tab (rAF won't fire → line would hang
+		// half-drawn), or no rAF at all.
+		const cannotAnimate =
+			reducedMotion ||
+			typeof requestAnimationFrame === 'undefined' ||
+			(typeof document !== 'undefined' && document.hidden);
+		if (cannotAnimate) {
+			drawn = true;
+			shownPrice = SPOT;
+		} else {
+			// count the headline figure up from the session open, and release
+			// the line draw on the next frame so the dash transition fires.
+			shownPrice = openPrice;
+			requestAnimationFrame(() => {
+				drawn = true;
+				tweenPriceTo(SPOT);
+			});
+			// failsafe: whatever happens with the clock, the chart must settle to
+			// its finished state. Never leave a stub line or a mid-count price.
+			settle = setTimeout(() => {
+				drawn = true;
+				cancelAnimationFrame(priceRaf);
+				if (hoverIdx === null) shownPrice = SPOT;
+			}, 1700) as unknown as number;
+		}
+
+		// --- scroll-reveal (restrained): add .in when a [data-reveal] enters view ---
 		const els = Array.from(document.querySelectorAll('[data-reveal]'));
 		const io = new IntersectionObserver(
 			(entries) => {
@@ -95,7 +208,7 @@
 			{ threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
 		);
 		els.forEach((el) => io.observe(el));
-		return () => io.disconnect();
+		return () => { io.disconnect(); cancelAnimationFrame(priceRaf); clearTimeout(settle); };
 	});
 
 	// ---- real stories (Bitcoin Magazine, Dec 1–2 2026) ----
@@ -199,7 +312,7 @@
 			<!-- live tape sits inside the bar; it's the constant, the heartbeat -->
 			<div class="tape" aria-hidden="true">
 				<span class="dot"></span>
-				<span class="tk"><i>BTC</i> <b>${activePrice.toLocaleString()}</b> <em class="up">▲ 3.1%</em></span>
+				<span class="tk"><i>BTC</i> <b>${Math.round(headlinePrice).toLocaleString()}</b> <em class="up">▲ 3.1%</em></span>
 				<span class="tk"><i>MCAP</i> <b>$1.21T</b></span>
 				<span class="tk"><i>24H VOL</i> <b>$38.2B</b></span>
 				<span class="tk"><i>HASH</i> <b>742 EH/s</b></span>
@@ -241,46 +354,86 @@
 			<a class="lead" href="#river" style="--bg:url({lead.img})">
 				<div class="lead-scrim"></div>
 				<div class="lead-inner">
-					<div class="kicker">The Lead · {lead.time}</div>
+					<div class="kicker"><span class="knum">{lead.cat}</span>The Lead · {lead.time}</div>
 					<h1>{lead.title}</h1>
 					<p class="dek">{lead.dek}</p>
-					<div class="byline"><b>{lead.author}</b> · Markets</div>
+					<div class="byline">By <b>{lead.author}</b><span class="bydot"></span>Read the story →</div>
 				</div>
 			</a>
 
 			<!-- RIGHT: the dashboard stack -->
 			<div class="rail">
-				<!-- signature interaction: live BTC chart -->
+				<!-- ===== SIGNATURE INTERACTION — live BTC / USD ===== -->
 				<div class="tile chart-tile">
 					<div class="tile-head">
-						<span class="label">BTC / USD</span>
-						<span class="price-now">${activePrice.toLocaleString()}</span>
+						<div class="th-l">
+							<span class="label">BTC / USD</span>
+							<span class="th-src">Index · Bitcoin Magazine Pro</span>
+						</div>
+						<div class="th-r">
+							<span class="price-now">${Math.round(headlinePrice).toLocaleString()}</span>
+							<span class="price-chg">{deltaByTf[activeTf]} · {activeTf}</span>
+						</div>
 					</div>
-					<!-- svelte-ignore a11y_no_static_element_interactions -->
-					<svg
-						class="chart"
-						bind:this={chartEl}
-						viewBox="0 0 {W} {H}"
-						preserveAspectRatio="none"
-						onpointermove={onChartMove}
-						onpointerleave={() => (hoverIdx = null)}
-					>
-						<defs>
-							<linearGradient id="ga" x1="0" y1="0" x2="0" y2="1">
-								<stop offset="0%" stop-color="var(--orange)" stop-opacity="0.34" />
-								<stop offset="100%" stop-color="var(--orange)" stop-opacity="0" />
-							</linearGradient>
-						</defs>
-						<path class="area" d={areaPath} fill="url(#ga)" />
-						<path class="line" d={linePath} />
-						<line class="cross" x1={x(activeIdx)} y1="0" x2={x(activeIdx)} y2={H} />
-						<circle class="pt" cx={x(activeIdx)} cy={y(activePrice)} r="3.5" />
-					</svg>
+
+					<div class="chart-wrap">
+						<!-- svelte-ignore a11y_no_static_element_interactions -->
+						<svg
+							class="chart"
+							class:drawn
+							bind:this={chartEl}
+							viewBox="0 0 {W} {H}"
+							preserveAspectRatio="none"
+							role="img"
+							aria-label="Bitcoin to US dollar price over {activeTf}, {deltaByTf[activeTf]}"
+							onpointermove={onChartMove}
+							onpointerleave={() => (hoverIdx = null)}
+						>
+							<defs>
+								<linearGradient id="ga" x1="0" y1="0" x2="0" y2="1">
+									<stop offset="0%" stop-color="var(--orange)" stop-opacity="0.26" />
+									<stop offset="100%" stop-color="var(--orange)" stop-opacity="0" />
+								</linearGradient>
+							</defs>
+							<!-- faint session-open baseline for real reference -->
+							<line class="base" x1="0" y1={y(openPrice, chartMin, chartMax)} x2={W} y2={y(openPrice, chartMin, chartMax)} />
+							<path class="area" d={areaPath} fill="url(#ga)" />
+							<path
+								class="line"
+								bind:this={lineEl}
+								d={linePath}
+								style="--len:{pathLen}"
+							/>
+							<!-- crosshair + marker, only when the line has drawn in -->
+							<g class="hover-layer" class:show={drawn}>
+								<line class="cross" x1={activeX} y1="0" x2={activeX} y2={H} />
+								<circle class="halo" cx={activeX} cy={activeY} r="7" />
+								<circle class="pt" cx={activeX} cy={activeY} r="3.4" />
+							</g>
+						</svg>
+
+						<!-- floating tooltip follows the cursor; only on scrub -->
+						{#if hoverIdx !== null}
+							<div
+								class="ctip"
+								class:flip={activeX > W * 0.62}
+								style="left:{(activeX / W) * 100}%; top:{(activeY / H) * 100}%"
+							>
+								<span class="ctip-p">${activePrice.toLocaleString()}</span>
+								<span class="ctip-d" class:dn={scrubDelta < 0}>
+									{scrubDelta >= 0 ? '+' : '−'}{Math.abs(scrubDelta).toFixed(2)}%
+								</span>
+							</div>
+						{/if}
+					</div>
+
 					<div class="tf">
 						{#each timeframes as t}
 							<button class:on={activeTf === t} onclick={() => (activeTf = t)}>{t}</button>
 						{/each}
-						<span class="scrub">{hoverIdx === null ? 'Live' : 'Scrubbing'}</span>
+						<span class="scrub" class:live={hoverIdx === null}>
+							<i></i>{hoverIdx === null ? 'Live' : 'Scrub'}
+						</span>
 					</div>
 				</div>
 
@@ -328,12 +481,13 @@
 	<!-- ===================== LATEST RIVER ===================== -->
 	<section class="river" id="river" data-reveal>
 		<div class="shead">
-			<h2>Latest</h2>
+			<div class="shead-l"><span class="snum">01</span><h2>Latest</h2></div>
 			<a class="more" href="#river">All stories →</a>
 		</div>
 		<div class="rgrid">
-			{#each river as s}
+			{#each river as s, i}
 				<a class="story" href="#river">
+					<span class="s-idx">{String(i + 1).padStart(2, '0')}</span>
 					<span class="s-cat">{s.cat}</span>
 					<h3>{s.title}</h3>
 					<span class="s-by">{s.author} · {s.time}</span>
@@ -345,7 +499,7 @@
 	<!-- ===================== BMTV (a vertical) ===================== -->
 	<section class="bmtv" id="bmtv" data-reveal>
 		<div class="bmtv-left">
-			<div class="kicker orange">Bitcoin Magazine TV</div>
+			<div class="kicker orange"><span class="knum">02</span>Bitcoin Magazine TV</div>
 			<h2>Live, Bitcoin-native coverage.<br /><em>Every weekday.</em></h2>
 			<p>
 				Markets open, macro, and the builders moving the space — streamed daily and syndicated
@@ -373,7 +527,7 @@
 	<!-- ===================== B27 EVENT ===================== -->
 	<section class="event" style="background-image:linear-gradient(90deg,rgba(8,8,10,.94),rgba(8,8,10,.55)),url(/b27/b24-crowd.webp)">
 		<div class="event-inner">
-			<div class="kicker orange">The Bitcoin Conference · B27</div>
+			<div class="kicker orange"><span class="knum">03</span>The Bitcoin Conference · B27</div>
 			<h2>The world’s largest Bitcoin conference returns to Nashville.</h2>
 			<div class="event-meta">
 				<span><b>July 15–17, 2027</b> · Music City Center</span>
@@ -391,7 +545,7 @@
 	<!-- ===================== PRINT / STORE ===================== -->
 	<section class="print" id="print" data-reveal>
 		<div class="print-copy">
-			<div class="kicker">It all started with a magazine</div>
+			<div class="kicker"><span class="knum">04</span>It all started with a magazine</div>
 			<h2>Print Bitcoin, not money.</h2>
 			<p>
 				We’ve printed Bitcoin Magazine since 2012 — the first publication dedicated entirely to
@@ -416,7 +570,7 @@
 	<!-- ===================== NEWSLETTER ===================== -->
 	<section class="news" id="newsletter">
 		<div class="news-inner">
-			<div class="kicker orange">The Bitcoin Brief</div>
+			<div class="kicker orange"><span class="knum">05</span>The Bitcoin Brief</div>
 			<h2>The day in Bitcoin, every morning.</h2>
 			<p>Markets, policy, and the one story that matters — in your inbox before the open.</p>
 			{#if subscribed}
@@ -483,11 +637,19 @@
 	em { font-family: 'EB Garamond', Georgia, serif; font-style: italic; color: var(--orange); }
 
 	.kicker {
-		font-size: 12px; font-weight: 700; letter-spacing: 0.18em;
-		text-transform: uppercase; color: var(--paper2); margin-bottom: 14px;
+		display: inline-flex; align-items: center; gap: 12px;
+		font-size: 11.5px; font-weight: 700; letter-spacing: 0.18em;
+		text-transform: uppercase; color: var(--paper2); margin-bottom: 16px;
 		font-family: 'Montserrat', sans-serif;
 	}
 	.kicker.orange { color: var(--orange); }
+	/* quiet numbered index that runs down the page like a contents list */
+	.knum {
+		font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
+		color: var(--orange); padding: 3px 7px; border: 1px solid var(--line);
+		border-radius: 4px; font-variant-numeric: tabular-nums;
+	}
+	.kicker.orange .knum { color: var(--orange); border-color: rgba(247,147,26,.32); }
 
 	/* ---------- TERMINAL BAR / NAV ---------- */
 	.nav {
@@ -540,12 +702,15 @@
 	@keyframes kb { from { transform: scale(1.02) translate(0,0); } to { transform: scale(1.12) translate(-1.5%, -2%); } }
 	.lead:hover::before { transform: scale(1.09); }
 	.lead-scrim { position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, rgba(6,6,8,.96) 2%, rgba(6,6,8,.72) 34%, rgba(6,6,8,.12) 72%, rgba(6,6,8,.28) 100%); }
-	.lead-inner { position: relative; z-index: 2; padding: 40px 42px 38px; max-width: 760px; }
-	.lead-inner h1 { font-size: clamp(32px, 3.7vw, 56px); line-height: 1.02; margin-bottom: 16px; text-shadow: 0 2px 30px rgba(0,0,0,.5); }
-	.lead-inner .dek { font-size: 16px; line-height: 1.55; color: var(--paper2); margin: 0 0 16px; max-width: 54ch; }
-	.lead-inner .byline { font-size: 12.5px; color: var(--muted); letter-spacing: 0.02em; }
-	.lead-inner .byline b { color: var(--paper); }
-	.lead-inner .kicker { margin-bottom: 12px; color: var(--orange); }
+	.lead-inner { position: relative; z-index: 2; padding: 40px 44px 40px; max-width: 780px; }
+	.lead-inner h1 { font-size: clamp(33px, 3.9vw, 58px); line-height: 1.02; letter-spacing: -0.018em; margin-bottom: 18px; text-shadow: 0 2px 30px rgba(0,0,0,.5); }
+	.lead-inner .dek { font-size: 16.5px; line-height: 1.5; color: var(--paper2); margin: 0 0 20px; max-width: 52ch; }
+	.lead-inner .byline { display: inline-flex; align-items: center; gap: 12px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600; color: var(--muted); font-family: 'Montserrat', sans-serif; }
+	.lead-inner .byline b { color: var(--paper); font-weight: 700; }
+	.lead-inner .byline .bydot { width: 3px; height: 3px; border-radius: 50%; background: var(--orange); }
+	.lead:hover .byline { color: var(--orange); }
+	.lead-inner .kicker { margin-bottom: 14px; color: var(--orange); }
+	.lead-inner .kicker .knum { color: var(--orange); border-color: rgba(247,147,26,.4); background: rgba(247,147,26,.08); }
 
 	/* right rail of tiles */
 	.rail { display: grid; grid-template-rows: 1.1fr 0.9fr 0.9fr; gap: 20px; }
@@ -556,19 +721,52 @@
 	.tile h3 { font-size: 20px; line-height: 1.12; margin: 6px 0; }
 	.tv-meta { font-size: 11.5px; color: var(--muted); letter-spacing: 0.02em; }
 
-	/* chart tile (signature interaction) */
-	.chart-tile { padding: 18px 18px 14px; cursor: crosshair; }
-	.tile-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
-	.price-now { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
-	.chart { width: 100%; flex: 1; min-height: 120px; display: block; touch-action: none; }
-	.chart .line { fill: none; stroke: var(--orange); stroke-width: 2; vector-effect: non-scaling-stroke; }
-	.chart .cross { stroke: var(--paper2); stroke-width: 1; stroke-dasharray: 3 3; opacity: .5; vector-effect: non-scaling-stroke; }
-	.chart .pt { fill: var(--orange); stroke: #1a1206; stroke-width: 1.5; }
-	.tf { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
-	.tf button { background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--paper2); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 4px 9px; border-radius: 999px; cursor: pointer; font-family: 'Montserrat', sans-serif; transition: all .15s; }
+	/* ---------- chart tile — THE signature interaction ---------- */
+	.chart-tile { padding: 18px 20px 14px; cursor: crosshair; }
+	.tile-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+	.th-l { display: flex; flex-direction: column; gap: 4px; }
+	.th-src { font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+	.th-r { text-align: right; display: flex; flex-direction: column; gap: 3px; }
+	.price-now { font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
+	.price-chg { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #46c17f; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+	.chart-wrap { position: relative; flex: 1; min-height: 124px; display: flex; }
+	.chart { width: 100%; height: 100%; min-height: 124px; display: block; touch-action: none; overflow: visible; }
+	.chart .base { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
+	.chart .area { opacity: 0; transition: opacity .9s ease .35s; }
+	.chart.drawn .area { opacity: 1; }
+	.chart .line {
+		fill: none; stroke: var(--orange); stroke-width: 2.25; vector-effect: non-scaling-stroke;
+		stroke-linecap: round; stroke-linejoin: round;
+		stroke-dasharray: var(--len); stroke-dashoffset: var(--len);
+		filter: drop-shadow(0 0 6px rgba(247,147,26,.28));
+	}
+	.chart.drawn .line { transition: stroke-dashoffset 1.15s cubic-bezier(.3,.8,.25,1); stroke-dashoffset: 0; }
+	.hover-layer { opacity: 0; transition: opacity .25s ease; }
+	.hover-layer.show { opacity: 1; }
+	.chart .cross { stroke: var(--paper2); stroke-width: 1; stroke-dasharray: 2 3; opacity: .42; vector-effect: non-scaling-stroke; }
+	.chart .halo { fill: var(--orange); opacity: .16; }
+	.chart .pt { fill: var(--orange); stroke: var(--ink2); stroke-width: 2; }
+
+	/* floating tooltip that tracks the cursor on scrub */
+	.ctip {
+		position: absolute; transform: translate(10px, -130%); pointer-events: none;
+		background: rgba(8,8,10,.94); border: 1px solid var(--line); border-radius: 7px;
+		padding: 6px 9px; display: flex; flex-direction: column; gap: 1px; white-space: nowrap;
+		box-shadow: 0 12px 30px -12px rgba(0,0,0,.9); z-index: 3;
+	}
+	.ctip.flip { transform: translate(calc(-100% - 10px), -130%); }
+	.ctip-p { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+	.ctip-d { font-size: 9.5px; letter-spacing: 0.08em; font-weight: 700; color: #46c17f; font-variant-numeric: tabular-nums; }
+	.ctip-d.dn { color: #ff5a4d; }
+
+	.tf { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+	.tf button { background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--paper2); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 4px 10px; border-radius: 999px; cursor: pointer; font-family: 'Montserrat', sans-serif; transition: color .15s, border-color .15s, background .15s; }
 	.tf button.on { background: var(--orange); color: #1a1206; border-color: var(--orange); }
 	.tf button:hover:not(.on) { border-color: var(--orange); color: var(--paper); }
-	.tf .scrub { margin-left: auto; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+	.tf .scrub { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+	.tf .scrub i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+	.tf .scrub.live i { background: #46c17f; animation: pulse 2.2s infinite; box-shadow: 0 0 0 0 rgba(70,193,127,.6); }
 
 	/* bmtv tile */
 	.tv-tile { justify-content: flex-end; padding: 16px 18px; isolation: isolate; }
@@ -610,22 +808,33 @@
 	:global([data-reveal].in) { opacity: 1; transform: none; }
 	@media (prefers-reduced-motion: reduce) {
 		:global([data-reveal]) { opacity: 1; transform: none; transition: none; }
-		.lead::before, .scroll-cue i, .tape .dot, .tv-live .dot { animation: none; }
+		.lead::before, .scroll-cue i, .tape .dot, .tv-live .dot, .seg-live, .tf .scrub.live i { animation: none; }
+		.chart .line { stroke-dashoffset: 0 !important; transition: none !important; }
+		.chart .area { opacity: 1 !important; transition: none !important; }
+		.hover-layer { transition: none; }
 	}
 
 	/* ---------- RIVER ---------- */
-	.river { max-width: 1240px; margin: 0 auto; padding: 56px 40px 72px; }
-	.shead { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 2px solid var(--paper); padding-bottom: 12px; margin-bottom: 30px; }
-	.shead h2 { font-size: 32px; }
-	.more { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--orange); font-family: 'Montserrat', sans-serif; }
+	.river { max-width: 1240px; margin: 0 auto; padding: 72px 40px 80px; }
+	.shead { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 1px solid var(--paper); padding-bottom: 14px; margin-bottom: 34px; }
+	.shead-l { display: flex; align-items: baseline; gap: 16px; }
+	.snum { font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--orange); font-variant-numeric: tabular-nums; }
+	.shead h2 { font-size: 34px; letter-spacing: -0.015em; }
+	.more { font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--orange); font-family: 'Montserrat', sans-serif; transition: opacity .2s; }
+	.more:hover { opacity: .68; }
 	.rgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
-	.story { padding: 0 26px; border-right: 1px solid var(--line); transition: transform .2s ease; }
+	.story { position: relative; padding: 2px 28px 0; border-right: 1px solid var(--line); transition: transform .22s ease; }
+	.story::before { content: ''; position: absolute; top: 0; left: 28px; width: 0; height: 2px; background: var(--orange); transition: width .3s ease; }
 	.story:first-child { padding-left: 0; }
+	.story:first-child::before { left: 0; }
 	.story:last-child { border-right: none; padding-right: 0; }
-	.story:hover { transform: translateY(-4px); }
-	.s-cat { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--orange); font-weight: 700; }
-	.story h3 { font-size: 21px; line-height: 1.18; margin: 10px 0 12px; }
-	.s-by { font-size: 11.5px; color: var(--muted); }
+	.story:hover { transform: translateY(-3px); }
+	.story:hover::before { width: 26px; }
+	.s-idx { display: block; font-family: 'Montserrat', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 14px; padding-top: 14px; }
+	.story:hover .s-idx { color: var(--orange); }
+	.s-cat { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--orange); font-weight: 700; }
+	.story h3 { font-size: 21px; line-height: 1.16; margin: 10px 0 14px; letter-spacing: -0.005em; }
+	.s-by { font-size: 11.5px; color: var(--muted); letter-spacing: 0.01em; }
 
 	/* ---------- BMTV ---------- */
 	.bmtv { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; max-width: 1240px; margin: 0 auto; padding: 68px 40px; border-top: 1px solid var(--line); }
