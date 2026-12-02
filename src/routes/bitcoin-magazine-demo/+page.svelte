@@ -1,37 +1,59 @@
 <script lang="ts">
 	/* ============================================================
-	   bitcoinmagazine.com — homepage concept redesign
-	   Sibling of /bitcoin-magazine-store-demo. Same design DNA:
-	   dark ink, one orange accent, Montserrat + EB Garamond,
-	   masthead → solid nav on scroll. Editorial, not a BMTV flyer.
-	   Static mock data for now; real feed wires to the shared
-	   BMAG/Supabase backend later.
+	   bitcoinmagazine.com — homepage, v4 "The Bitcoin Broadsheet"
+	   A daily newspaper first, a showpiece second:
+	   • Masthead dated in blocks, collapses to a compact bar.
+	   • Broadsheet front: lead + live market module + top stories.
+	   • THE CHAIN — live blocks & halving clock (Bitcoin-native).
+	   • Filterable Latest river w/ sticky markets aside.
+	   • ⌘K / "/" search, Paper ⇄ Ink themes, reduced-motion safe.
+	   Static mock data (src/lib/bm/data.ts) mirrors the CMS shape.
 	   ============================================================ */
-
 	import { onMount } from 'svelte';
+	import { flip } from 'svelte/animate';
+	import { fade } from 'svelte/transition';
+	import BmLogo from '$lib/bm/BmLogo.svelte';
+	import PriceChart from '$lib/bm/PriceChart.svelte';
+	import BlockStrip from '$lib/bm/BlockStrip.svelte';
+	import SearchPalette from '$lib/bm/SearchPalette.svelte';
+	import {
+		NOW_LABEL, TIP_HEIGHT, agoLabel, lead, leadRelated, topStories, mostRead, river,
+		riverFilters, opinion, fronts, markets, shows, covers, navSections
+	} from '$lib/bm/data';
 
-	type Story = {
-		cat: string;
-		title: string;
-		dek?: string;
-		author: string;
-		time: string;
-		img?: string;
-	};
+	// ---------- live state shared across modules ----------
+	let price = $state(60940);
+	let dir = $state<'up' | 'dn' | ''>('');
+	let tip = $state(TIP_HEIGHT);
+	const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+	const satsPerDollar = $derived(Math.round(1e8 / price));
 
-	// landing dashboard → newspaper nav on scroll.
-	// `lifted` crosses the threshold where the dashboard yields to the slim nav.
-	let scrolled = $state(false);
-	let lifted = $state(false);
-	function onScroll() {
-		const y = typeof window !== 'undefined' ? window.scrollY : 0;
-		scrolled = y > 40;
-		lifted = y > 260;
+	// ---------- theme (Ink default, Paper optional, remembered) ----------
+	let theme = $state<'ink' | 'paper'>('ink');
+	function toggleTheme() {
+		theme = theme === 'ink' ? 'paper' : 'ink';
+		document.documentElement.dataset.bmTheme = theme;
+		try { localStorage.setItem('bm-theme', theme); } catch { /* private mode */ }
 	}
-	let query = $state('');
-	let mobileOpen = $state(false);
 
-	// newsletter capture (demo)
+	// ---------- search ----------
+	let searchOpen = $state(false);
+	function onKey(e: KeyboardEvent) {
+		const t = e.target as HTMLElement;
+		const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+		if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
+			e.preventDefault();
+			searchOpen = true;
+		}
+	}
+
+	// ---------- river filter ----------
+	let filter = $state<(typeof riverFilters)[number]>('All');
+	let expanded = $state(false);
+	const filtered = $derived(filter === 'All' ? river : river.filter((s) => s.cat === filter));
+	const visible = $derived(expanded ? filtered : filtered.slice(0, 7));
+
+	// ---------- newsletter ----------
 	let email = $state('');
 	let subscribed = $state(false);
 	function subscribe(e: Event) {
@@ -39,902 +61,915 @@
 		if (email.trim()) subscribed = true;
 	}
 
-	// ============================================================
-	//  SIGNATURE INTERACTION — the live BTC price chart
-	//  A single, restrained hero: an on-load draw-in of the line,
-	//  a crosshair + floating tooltip on scrub, tweened numbers, and
-	//  timeframes that actually reshape a *deterministic* walk so
-	//  SSR and client render identically (no hydration mismatch).
-	// ============================================================
-	const W = 560;
-	const H = 168;
-	const N = 96; // samples per series
+	// ---------- event countdown (SSR-stable days; ticks on client) ----------
+	const EVENT = new Date('2027-07-15T09:00:00-05:00').getTime();
+	let left = $state({ d: 224, h: 0, m: 0, s: 0 });
+	const pad = (n: number) => String(n).padStart(2, '0');
 
-	// close price "now" is the anchor every timeframe lands on.
-	const SPOT = 60940;
-
-	// Deterministic LCG seeded per timeframe → identical on server & client.
-	function series(seed0: number, drift: number, amp: number, vol: number): number[] {
-		let seed = seed0;
-		const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
-		const out: number[] = [];
-		let noise = 0;
-		for (let i = 0; i < N; i++) {
-			const t = i / (N - 1);
-			// rising baseline with a late-session acceleration (ease-in curve)
-			const base = (SPOT - drift) + drift * (0.32 * t + 0.68 * t * t);
-			noise = noise * 0.74 + (rnd() - 0.5) * vol;
-			// a gentle long-wave so each frame has its own character
-			const wave = Math.sin(t * Math.PI * (1.2 + amp)) * amp * 90;
-			out.push(Math.round(base + noise + wave));
-		}
-		out[N - 1] = SPOT; // every timeframe ends on the spot price
-		return out;
-	}
-	const seriesByTf: Record<string, number[]> = {
-		'1H': series(733, 480, 1.4, 150),
-		'24H': series(1337, 1840, 2.0, 420),
-		'7D': series(911, 5200, 2.6, 900),
-		'1M': series(421, 9800, 1.8, 1500),
-		'1Y': series(2027, 41200, 1.2, 2600)
-	};
-	const deltaByTf: Record<string, string> = {
-		'1H': '+0.4%', '24H': '+3.1%', '7D': '+6.9%', '1M': '+19.2%', '1Y': '+2.3×'
-	};
-	const timeframes = ['1H', '24H', '7D', '1M', '1Y'];
-	let activeTf = $state('24H');
-
-	const chartPts = $derived(seriesByTf[activeTf]);
-	const chartMin = $derived(Math.min(...chartPts));
-	const chartMax = $derived(Math.max(...chartPts));
-	const openPrice = $derived(chartPts[0]);
-
-	function x(i: number) { return (i / (N - 1)) * W; }
-	function y(val: number, lo: number, hi: number) {
-		// 10% headroom so the line never kisses the frame edges
-		const pad = (hi - lo) * 0.1 || 1;
-		return H - ((val - (lo - pad)) / ((hi + pad) - (lo - pad))) * H;
-	}
-	const linePath = $derived(
-		chartPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p, chartMin, chartMax).toFixed(1)}`).join(' ')
-	);
-	const areaPath = $derived(`${linePath} L${W},${H} L0,${H} Z`);
-
-	// draw-in: measured path length drives stroke-dashoffset → 0 on mount.
-	let lineEl = $state<SVGPathElement | null>(null);
-	let drawn = $state(false);
-	let pathLen = $state(1200);
-
-	// hover scrub
-	let hoverIdx = $state<number | null>(null);
-	let chartEl = $state<SVGSVGElement | null>(null);
-	function onChartMove(e: PointerEvent) {
-		if (!chartEl) return;
-		const r = chartEl.getBoundingClientRect();
-		const px = (e.clientX - r.left) / r.width;
-		hoverIdx = Math.max(0, Math.min(N - 1, Math.round(px * (N - 1))));
-	}
-	const activeIdx = $derived(hoverIdx ?? N - 1);
-	const activePrice = $derived(chartPts[activeIdx]);
-	const activeX = $derived(x(activeIdx));
-	const activeY = $derived(y(activePrice, chartMin, chartMax));
-	// delta of the scrubbed point vs the session open (real number, with sign)
-	const scrubDelta = $derived(((activePrice - openPrice) / openPrice) * 100);
-
-	// tweened "big" price so the headline figure counts up on load and
-	// glides when you jump timeframes (never during scrub — that must be 1:1).
-	let shownPrice = $state(SPOT);
-	let priceRaf = 0;
-	function tweenPriceTo(target: number) {
-		if (reducedMotion || typeof requestAnimationFrame === 'undefined') { shownPrice = target; return; }
-		cancelAnimationFrame(priceRaf);
-		const from = shownPrice;
-		const lo = Math.min(from, target);
-		const hi = Math.max(from, target);
-		let start = -1;
-		const dur = 520;
-		const step = (t: number) => {
-			if (start < 0) start = t;
-			const k = Math.min(1, Math.max(0, (t - start) / dur));
-			const e = 1 - Math.pow(1 - k, 3); // easeOutCubic
-			// clamp hard so a janky clock (virtual time, tab resume) can never overshoot
-			shownPrice = Math.min(hi, Math.max(lo, Math.round(from + (target - from) * e)));
-			if (k < 1) priceRaf = requestAnimationFrame(step);
-			else shownPrice = target;
-		};
-		priceRaf = requestAnimationFrame(step);
-	}
-	// headline figure: exact while scrubbing, tweened otherwise.
-	const headlinePrice = $derived(hoverIdx !== null ? activePrice : shownPrice);
-
-	// honor the OS "reduce motion" setting for every added animation.
-	let reducedMotion = false;
-	if (typeof window !== 'undefined') {
-		reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-	}
-
-	// when you jump timeframes, glide the headline figure to the new spot
-	// (which is always SPOT) and replay the line draw-in once.
-	$effect(() => {
-		activeTf; // track
-		if (!drawn) return;
-		tweenPriceTo(SPOT);
-	});
+	// ---------- scroll choreography ----------
+	let root = $state<HTMLElement | null>(null);
+	let navEl = $state<HTMLElement | null>(null);
+	let archiveEl = $state<HTMLElement | null>(null);
+	let barShow = $state(false);
+	let js = $state(false);
 
 	onMount(() => {
-		let settle = 0;
-		// --- signature chart: draw-in on load ---
-		if (lineEl) {
-			try { pathLen = lineEl.getTotalLength(); } catch { /* jsdom/SSR guard */ }
-		}
-		// snap to the finished chart immediately if we can't (or shouldn't) animate:
-		// reduced-motion, a backgrounded tab (rAF won't fire → line would hang
-		// half-drawn), or no rAF at all.
-		const cannotAnimate =
-			reducedMotion ||
-			typeof requestAnimationFrame === 'undefined' ||
-			(typeof document !== 'undefined' && document.hidden);
-		if (cannotAnimate) {
-			drawn = true;
-			shownPrice = SPOT;
-		} else {
-			// count the headline figure up from the session open, and release
-			// the line draw on the next frame so the dash transition fires.
-			shownPrice = openPrice;
-			requestAnimationFrame(() => {
-				drawn = true;
-				tweenPriceTo(SPOT);
-			});
-			// failsafe: whatever happens with the clock, the chart must settle to
-			// its finished state. Never leave a stub line or a mid-count price.
-			settle = setTimeout(() => {
-				drawn = true;
-				cancelAnimationFrame(priceRaf);
-				if (hoverIdx === null) shownPrice = SPOT;
-			}, 1700) as unknown as number;
-		}
+		js = true;
+		const stored = document.documentElement.dataset.bmTheme;
+		if (stored === 'paper' || stored === 'ink') theme = stored;
 
-		// --- scroll-reveal (restrained): add .in when a [data-reveal] enters view ---
-		const els = Array.from(document.querySelectorAll('[data-reveal]'));
+		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		let raf = 0;
+		const update = () => {
+			raf = 0;
+			const y = scrollY;
+			root?.style.setProperty('--sy', String(Math.min(1, y / 320)));
+			if (navEl) barShow = navEl.getBoundingClientRect().bottom < 0;
+			if (archiveEl && !reduced) {
+				const r = archiveEl.getBoundingClientRect();
+				const p = (innerHeight - r.top) / (innerHeight + r.height);
+				archiveEl.style.setProperty('--ap', Math.max(0, Math.min(1, p)).toFixed(4));
+			}
+		};
+		const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+		addEventListener('scroll', onScroll, { passive: true });
+		addEventListener('resize', onScroll, { passive: true });
+		update();
+
+		// scroll-reveal: content is visible without JS; only hidden once JS is live
 		const io = new IntersectionObserver(
-			(entries) => {
-				for (const en of entries) {
-					if (en.isIntersecting) {
-						en.target.classList.add('in');
-						io.unobserve(en.target);
-					}
-				}
-			},
-			{ threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
+			(es) => es.forEach((en) => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } }),
+			{ threshold: 0.08, rootMargin: '0px 0px -6% 0px' }
 		);
-		els.forEach((el) => io.observe(el));
-		return () => { io.disconnect(); cancelAnimationFrame(priceRaf); clearTimeout(settle); };
+		document.querySelectorAll('[data-reveal]').forEach((el) => {
+			const r = el.getBoundingClientRect();
+			if (r.top < innerHeight) el.classList.add('in'); // already on screen → don't hide
+			else io.observe(el);
+		});
+
+		const cd = () => {
+			const ms = Math.max(0, EVENT - Date.now());
+			left = { d: Math.floor(ms / 864e5), h: Math.floor(ms / 36e5) % 24, m: Math.floor(ms / 6e4) % 60, s: Math.floor(ms / 1e3) % 60 };
+		};
+		cd();
+		const civ = setInterval(cd, 1000);
+
+		return () => {
+			removeEventListener('scroll', onScroll);
+			removeEventListener('resize', onScroll);
+			cancelAnimationFrame(raf);
+			io.disconnect();
+			clearInterval(civ);
+		};
 	});
 
-	// ---- real stories (Bitcoin Magazine, Dec 1–2 2026) ----
-	const lead: Story = {
-		cat: 'Markets',
-		title: 'Bitcoin Climbs Near $61,000 as Strategy Jumps Following MSCI Exit',
-		dek: 'A sharp reversal puts bitcoin back in the green for the week, with the largest corporate holder leading equities higher after index-exclusion fears cleared.',
-		author: 'Nik Hoffman',
-		time: '2 hours ago',
-		img: '/b27/b25-expo.webp'
-	};
-
-	const secondary: Story[] = [
-		{
-			cat: 'News',
-			title: 'Fireblocks Cuts Cost of Quantum-Safe Bitcoin Transactions to About $3',
-			dek: 'Open-source research makes quantum-resistant transactions roughly 20× cheaper — with no change to consensus rules, using MARA’s Slipstream to get them mined.',
-			author: 'Micah Zimmerman',
-			time: 'Dec 1, 2026',
-			img: '/b27/b25-ross.webp'
-		},
-		{
-			cat: 'Policy',
-			title: 'Jordan’s Central Bank Publishes Rules Letting Banks Hold Bitcoin',
-			dek: 'Licensed banks may now custody bitcoin for clients — at least 90% in cold storage, private keys kept inside the country.',
-			author: 'Micah Zimmerman',
-			time: 'Dec 1, 2026'
-		}
-	];
-
-	const river: Story[] = [
-		{
-			cat: 'ETFs',
-			title: 'Abu Dhabi Exchange to List Grayscale’s Spot Bitcoin ETF Starting Dec. 9',
-			author: 'Micah Zimmerman',
-			time: 'Dec 1, 2026'
-		},
-		{
-			cat: 'Mining',
-			title: 'American Bitcoin Gets Up to $460M to Leave Hut 8 Mining Sites',
-			author: 'Micah Zimmerman',
-			time: 'Dec 1, 2026'
-		},
-		{
-			cat: 'Policy',
-			title: 'Japan Plans to Keep Bitcoin ETFs Out of Tax-Free NISA Accounts',
-			author: 'Micah Zimmerman',
-			time: 'Dec 1, 2026'
-		},
-		{
-			cat: 'Policy',
-			title: 'Putin Calls on Russian Lawmakers to Pass Crypto Tax Rules by New Year',
-			author: 'Micah Zimmerman',
-			time: 'Dec 1, 2026'
-		}
-	];
-
-	// ---- BMTV — a vertical, not the whole brand ----
-	const segments = [
-		{ time: 'Mon–Fri · 9:30 AM ET', title: 'The Open', note: 'Live markets open & macro tape' },
-		{ time: 'Daily', title: 'Bitcoin Brief', note: 'The day in five minutes' },
-		{ time: 'Weekly', title: 'The Signal', note: 'Long-form sit-downs with builders' }
-	];
-
-	// ---- store cross-sell (real covers) ----
-	const shop = [
-		{ t: 'Issue #1 — May 2012', s: 'CGC 9.8 · The grail', price: '$12,000', img: '/bmag/products/p9.webp' },
-		{ t: 'The Genesis Book', s: 'Collector box set', price: '$199', img: '/bmag/products/p0.webp' },
-		{ t: 'El Salvador Issue', s: 'Print · Signed', price: '$49', img: '/bmag/products/p7.webp' },
-		{ t: '10th Anniversary', s: 'Illustrated edition', price: '$39', img: '/bmag/products/p8.webp' }
-	];
-	// hero rail collectibles for the dashboard print tile
-	const heroCovers = [
-		{ t: 'Censorship Resistant', img: '/bmag/products/p5.webp' },
-		{ t: 'To The Moon', img: '/bmag/products/p6.webp' },
-		{ t: 'El Salvador', img: '/bmag/products/p7.webp' }
-	];
-
-	const sections = ['News', 'Markets', 'Policy', 'Technology', 'Culture', 'Mining'];
-	const year = new Date().getFullYear();
+	const year = 2026;
+	const words = lead.title.split(' ');
+	const coverRows = [covers.slice(0, 6), covers.slice(5).concat(covers.slice(0, 1))];
 </script>
 
 <svelte:head>
-	<title>Bitcoin Magazine — News, Markets & Analysis Since 2012</title>
-	<meta
-		name="description"
-		content="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012."
-	/>
+	<title>Bitcoin Magazine — Bitcoin News, Markets & Culture Since 2012</title>
+	<meta name="description" content="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012." />
+	<meta name="theme-color" content="#0c0c0d" />
+	<link rel="preconnect" href="https://fonts.googleapis.com" />
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
+	<link rel="preload" as="image" href={lead.img} />
+	<!-- apply the remembered theme before first paint (no flash) -->
+	{@html `<script>try{var t=localStorage.getItem('bm-theme');if(t)document.documentElement.dataset.bmTheme=t}catch(e){}</script>`}
 </svelte:head>
 
-<svelte:window on:scroll={onScroll} />
+<svelte:window onkeydown={onKey} />
 
-<div class="bm" id="top">
-	<!-- ===================== TERMINAL BAR (always pinned) ===================== -->
-	<header class="nav" class:solid={scrolled} class:full={lifted}>
-		<div class="nav-top">
-			<a class="brand" href="#top" aria-label="Bitcoin Magazine home">
-				<img src="/images/bitcoin-magazine-logo.svg" alt="Bitcoin Magazine" />
-			</a>
+<div class="bm" class:js bind:this={root}>
+	<a class="skip" href="#main">Skip to content</a>
+	<SearchPalette bind:open={searchOpen} />
 
-			<!-- live tape sits inside the bar; it's the constant, the heartbeat -->
-			<div class="tape" aria-hidden="true">
-				<span class="dot"></span>
-				<span class="tk"><i>BTC</i> <b>${Math.round(headlinePrice).toLocaleString()}</b> <em class="up">▲ 3.1%</em></span>
-				<span class="tk"><i>MCAP</i> <b>$1.21T</b></span>
-				<span class="tk"><i>24H VOL</i> <b>$38.2B</b></span>
-				<span class="tk"><i>HASH</i> <b>742 EH/s</b></span>
-				<span class="tk"><i>F&amp;G</i> <b>64</b> <em>Greed</em></span>
-			</div>
-
-			<div class="navright">
-				<a class="sub-btn" href="#newsletter">Subscribe</a>
-				<button class="burger" aria-label="Menu" onclick={() => (mobileOpen = !mobileOpen)}>☰</button>
+	<!-- ================= COMPACT BAR (after the masthead leaves) ================= -->
+	<div class="bar" class:show={barShow} aria-hidden={!barShow} inert={!barShow}>
+		<div class="bar-in">
+			<a class="bar-logo" href="#top" aria-label="Bitcoin Magazine — back to top"><BmLogo /></a>
+			<nav class="bar-nav" aria-label="Sections (compact)">
+				{#each navSections as s}<a href="#latest">{s}</a>{/each}
+			</nav>
+			<div class="bar-r">
+				<span class="bar-px" class:up={dir === 'up'} class:dn={dir === 'dn'}>
+					<i>BTC</i> ${fmt(price)}
+				</span>
+				<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label="Search (⌘K)">
+					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+				</button>
+				<a class="btn-sub" href="#newsletter">Subscribe</a>
 			</div>
 		</div>
+	</div>
 
-		<!-- the newspaper section nav reveals only after you commit to scrolling -->
-		<nav class="links" aria-label="Sections">
-			{#each sections as s}
-				<a href="#river">{s}</a>
-			{/each}
-			<span class="links-spacer"></span>
-			<div class="search">
-				<span class="sicon">⌕</span>
-				<input placeholder="Search Bitcoin Magazine" bind:value={query} />
-			</div>
-		</nav>
+	<!-- ================= UTILITY STRIP ================= -->
+	<div class="util" id="top">
+		<div class="util-l">
+			<time datetime="2026-12-02"><span class="hide-s">{NOW_LABEL}</span><span class="show-s">Wed, Dec 2</span></time>
+			<span class="sep"></span>
+			<span class="util-blk">Block <b>{tip.toLocaleString('en-US')}</b></span>
+			<span class="sep hide-s"></span>
+			<span class="hide-s">Vol. XV</span>
+		</div>
+		<div class="util-tape" aria-label="Market snapshot">
+			<span class="tk" class:up={dir === 'up'} class:dn={dir === 'dn'}><i>BTC</i><b>${fmt(price)}</b><em class="pos">+3.1%</em></span>
+			<span class="tk"><i>Sats/$</i><b>{fmt(satsPerDollar)}</b></span>
+			<span class="tk"><i>Fees</i><b>6 sat/vB</b></span>
+			<span class="tk"><i>Hashrate</i><b>1.02 ZH/s</b></span>
+		</div>
+		<div class="util-r">
+			<button class="search-pill" onclick={() => (searchOpen = true)}>
+				<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+				<span>Search</span><kbd class="hide-s">⌘K</kbd>
+			</button>
+			<button class="theme-btn" onclick={toggleTheme} aria-pressed={theme === 'paper'} aria-label="Switch to {theme === 'ink' ? 'Paper' : 'Ink'} theme">
+				<span class="tg" aria-hidden="true"><i></i></span>
+				<span class="hide-s">{theme === 'ink' ? 'Ink' : 'Paper'}</span>
+			</button>
+			<a class="util-link hide-s" href="#newsletter">Sign in</a>
+		</div>
+	</div>
+
+	<!-- ================= MASTHEAD ================= -->
+	<header class="mast">
+		<div class="mast-flank l">
+			<span>The first Bitcoin publication</span>
+			<span>Est. 2012</span>
+		</div>
+		<h1 class="mast-logo"><BmLogo /><span class="sr">Bitcoin Magazine</span></h1>
+		<div class="mast-flank r">
+			<a href="#print">Today’s print edition →</a>
+			<a href="#bmtv"><i class="onair"></i>BMTV is live</a>
+		</div>
 	</header>
 
-	{#if mobileOpen}
-		<div class="mobile">
-			{#each sections as s}
-				<a href="#river" onclick={() => (mobileOpen = false)}>{s}</a>
+	<nav class="secnav" aria-label="Sections" bind:this={navEl}>
+		<div class="secnav-in">
+			{#each navSections as s, i}
+				<a href="#latest" class:on={i === 0} aria-current={i === 0 ? 'page' : undefined}>{s}</a>
 			{/each}
-			<a href="#newsletter" onclick={() => (mobileOpen = false)}>Subscribe</a>
 		</div>
-	{/if}
+		<a class="secnav-pro" href="#latest">BM Pro <span>Data</span></a>
+	</nav>
 
-	<!-- ===================== LANDING DASHBOARD ===================== -->
-	<section class="dash">
-		<div class="dash-grid">
-			<!-- LEFT: cinematic lead -->
-			<a class="lead" href="#river" style="--bg:url({lead.img})">
-				<div class="lead-scrim"></div>
-				<div class="lead-inner">
-					<div class="kicker"><span class="knum">{lead.cat}</span>The Lead · {lead.time}</div>
-					<h1>{lead.title}</h1>
-					<p class="dek">{lead.dek}</p>
-					<div class="byline">By <b>{lead.author}</b><span class="bydot"></span>Read the story →</div>
+	<main id="main">
+		<!-- ================= THE FRONT ================= -->
+		<section class="front" aria-label="Top news">
+			<article class="lead">
+				<div class="lead-text">
+					<p class="kick">
+						<span class="tag">{lead.tag}</span>
+						<span class="cat">{lead.cat}</span>
+						<span class="dim">{agoLabel(lead.ago)}</span>
+					</p>
+					<h2 class="lead-h">
+						<a class="lead-a" href="#latest" aria-label={lead.title}>
+							{#each words as w, i}<span class="w" aria-hidden="true"><span style="--i:{i}">{w}</span></span>{' '}{/each}
+						</a>
+					</h2>
+					<p class="lead-dek">{lead.dek}</p>
+					<p class="byline">By <b>{lead.author}</b> · {lead.read} min read</p>
 				</div>
-			</a>
+				<figure class="lead-fig">
+					<a class="lead-img" href="#latest" tabindex="-1" aria-hidden="true">
+						<img src={lead.img} alt="" width="750" height="938" fetchpriority="high" />
+					</a>
+					<figcaption>{lead.credit}</figcaption>
+				</figure>
+				<ul class="lead-rel">
+					{#each leadRelated as r}
+						<li>
+							<a href="#latest">
+								{#if r.tag === 'Live'}<span class="live-tag"><i></i>Live</span>{/if}
+								<span class="u">{r.title}</span>
+							</a>
+						</li>
+					{/each}
+				</ul>
+			</article>
 
-			<!-- RIGHT: the dashboard stack -->
-			<div class="rail">
-				<!-- ===== SIGNATURE INTERACTION — live BTC / USD ===== -->
-				<div class="tile chart-tile">
-					<div class="tile-head">
-						<div class="th-l">
-							<span class="label">BTC / USD</span>
-							<span class="th-src">Index · Bitcoin Magazine Pro</span>
-						</div>
-						<div class="th-r">
-							<span class="price-now">${Math.round(headlinePrice).toLocaleString()}</span>
-							<span class="price-chg">{deltaByTf[activeTf]} · {activeTf}</span>
-						</div>
-					</div>
-
-					<div class="chart-wrap">
-						<!-- svelte-ignore a11y_no_static_element_interactions -->
-						<svg
-							class="chart"
-							class:drawn
-							bind:this={chartEl}
-							viewBox="0 0 {W} {H}"
-							preserveAspectRatio="none"
-							role="img"
-							aria-label="Bitcoin to US dollar price over {activeTf}, {deltaByTf[activeTf]}"
-							onpointermove={onChartMove}
-							onpointerleave={() => (hoverIdx = null)}
-						>
-							<defs>
-								<linearGradient id="ga" x1="0" y1="0" x2="0" y2="1">
-									<stop offset="0%" stop-color="var(--orange)" stop-opacity="0.26" />
-									<stop offset="100%" stop-color="var(--orange)" stop-opacity="0" />
-								</linearGradient>
-							</defs>
-							<!-- faint session-open baseline for real reference -->
-							<line class="base" x1="0" y1={y(openPrice, chartMin, chartMax)} x2={W} y2={y(openPrice, chartMin, chartMax)} />
-							<path class="area" d={areaPath} fill="url(#ga)" />
-							<path
-								class="line"
-								bind:this={lineEl}
-								d={linePath}
-								style="--len:{pathLen}"
-							/>
-							<!-- crosshair + marker, only when the line has drawn in -->
-							<g class="hover-layer" class:show={drawn}>
-								<line class="cross" x1={activeX} y1="0" x2={activeX} y2={H} />
-								<circle class="halo" cx={activeX} cy={activeY} r="7" />
-								<circle class="pt" cx={activeX} cy={activeY} r="3.4" />
-							</g>
-						</svg>
-
-						<!-- floating tooltip follows the cursor; only on scrub -->
-						{#if hoverIdx !== null}
-							<div
-								class="ctip"
-								class:flip={activeX > W * 0.62}
-								style="left:{(activeX / W) * 100}%; top:{(activeY / H) * 100}%"
-							>
-								<span class="ctip-p">${activePrice.toLocaleString()}</span>
-								<span class="ctip-d" class:dn={scrubDelta < 0}>
-									{scrubDelta >= 0 ? '+' : '−'}{Math.abs(scrubDelta).toFixed(2)}%
-								</span>
-							</div>
-						{/if}
-					</div>
-
-					<div class="tf">
-						{#each timeframes as t}
-							<button class:on={activeTf === t} onclick={() => (activeTf = t)}>{t}</button>
+			<aside class="rail" aria-label="Markets and most read">
+				<div class="card mk">
+					<PriceChart bind:price bind:dir />
+				</div>
+				<div class="mostread">
+					<h2 class="eyebrow">Most read</h2>
+					<ol>
+						{#each mostRead as s, i}
+							<li>
+								<a href="#latest">
+									<span class="mr-n">{i + 1}</span>
+									<span class="mr-t"><span class="u">{s.title}</span><span class="mr-m">{s.cat}</span></span>
+								</a>
+							</li>
 						{/each}
-						<span class="scrub" class:live={hoverIdx === null}>
-							<i></i>{hoverIdx === null ? 'Live' : 'Scrub'}
-						</span>
+					</ol>
+				</div>
+			</aside>
+
+			<div class="tops">
+				{#each topStories as s, i}
+					<article class="top" style="--d:{i}">
+						<a href="#latest">
+							<p class="kick">
+								{#if s.tag}<span class="tag">{s.tag}</span>{/if}
+								<span class="cat">{s.cat}</span>
+							</p>
+							<h3><span class="u">{s.title}</span></h3>
+							{#if s.dek}<p class="top-dek">{s.dek}</p>{/if}
+							<p class="meta">{s.author} · {agoLabel(s.ago)}</p>
+						</a>
+					</article>
+				{/each}
+			</div>
+		</section>
+
+		<!-- ================= THE CHAIN ================= -->
+		<section class="chainband" aria-label="Live Bitcoin network">
+			<div class="wrap"><BlockStrip bind:tip /></div>
+		</section>
+
+		<!-- ================= LATEST ================= -->
+		<section class="latest wrap" id="latest" aria-labelledby="latest-h">
+			<div class="riv">
+				<div class="sec-head">
+					<h2 id="latest-h">Latest</h2>
+					<span class="upd">Updated 2:34 PM ET</span>
+				</div>
+				<div class="filters" role="toolbar" aria-label="Filter latest stories">
+					{#each riverFilters as f}
+						<button class:on={filter === f} aria-pressed={filter === f} onclick={() => { filter = f; expanded = false; }}>{f}</button>
+					{/each}
+				</div>
+				<ol class="river" aria-live="polite">
+					{#each visible as s (s.id)}
+						<li class="ri" animate:flip={{ duration: 420 }} in:fade={{ duration: 260 }}>
+							<a href="#latest" class:has-img={!!s.img}>
+								<span class="ri-time">{agoLabel(s.ago).replace(' ago', '')}</span>
+								<div class="ri-body">
+									<p class="kick">
+										{#if s.tag === 'Live'}<span class="live-tag"><i></i>Live</span>{/if}
+										<span class="cat">{s.cat}</span>
+									</p>
+									<h3><span class="u">{s.title}</span></h3>
+									{#if s.dek}<p class="ri-dek">{s.dek}</p>{/if}
+									<p class="meta">{s.author}{s.read ? ` · ${s.read} min read` : ''}</p>
+								</div>
+								{#if s.img}
+									<div class="ri-img"><img src={s.img} alt="" loading="lazy" width="900" height="900" /></div>
+								{/if}
+							</a>
+						</li>
+					{/each}
+				</ol>
+				{#if filtered.length > 7}
+					<button class="more-btn" onclick={() => (expanded = !expanded)} aria-expanded={expanded}>
+						{expanded ? 'Show fewer' : `Show ${filtered.length - 7} more ${filter === 'All' ? 'stories' : filter}`}
+						<span aria-hidden="true">{expanded ? '↑' : '↓'}</span>
+					</button>
+				{/if}
+			</div>
+
+			<aside class="side" aria-label="Markets snapshot and newsletter">
+				<div class="side-in">
+					<div class="card">
+						<div class="card-h"><h2 class="eyebrow">Markets</h2><span class="dim mono">Delayed 15m</span></div>
+						<table class="mkt">
+							<tbody>
+								{#each markets as m}
+									<tr>
+										<th scope="row"><b>{m.sym}</b><span>{m.name}</span></th>
+										<td class="mono">{m.sym === 'BTC' ? fmt(price) : m.px}</td>
+										<td class="mono chg" class:neg={m.chg < 0}>{m.chg > 0 ? '+' : '−'}{Math.abs(m.chg).toFixed(1)}%</td>
+									</tr>
+								{/each}
+							</tbody>
+						</table>
+					</div>
+					<div class="card brief-mini">
+						<h2 class="eyebrow">The Bitcoin Brief</h2>
+						<p>The day in Bitcoin, in your inbox before the open. Free.</p>
+						<a class="btn-sub wide" href="#newsletter">Get the Brief</a>
 					</div>
 				</div>
+			</aside>
+		</section>
 
-				<!-- BMTV live tile -->
-				<a class="tile tv-tile" href="#bmtv" style="--tv:url(/b27/b25-ross.webp)">
-					<div class="tv-scrim"></div>
-					<div class="tv-live"><span class="dot"></span> ON AIR</div>
-					<div class="tv-play" aria-hidden="true">▶</div>
-					<div class="tv-body">
-						<span class="label orange">Bitcoin Magazine TV</span>
-						<h3>The Open — markets &amp; macro</h3>
-						<span class="tv-meta">Weekdays · 9:30 AM ET</span>
+		<!-- ================= BMTV ================= -->
+		<section class="tv" id="bmtv" aria-labelledby="tv-h" data-reveal>
+			<div class="wrap tv-grid">
+				<a class="player" href="#bmtv" aria-label="Watch The Open, live now on Bitcoin Magazine TV">
+					<img src="/b27/b25-ross.webp" alt="" loading="lazy" width="750" height="938" />
+					<div class="pl-scrim"></div>
+					<div class="pl-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></div>
+					<span class="pl-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
+					<div class="pl-bot">
+						<span class="eyebrow">Bitcoin Magazine TV</span>
+						<p class="pl-title">The Open</p>
+						<div class="pl-prog"><i></i></div>
+						<span class="mono dim">9:30 AM ET · Markets & macro, live</span>
 					</div>
 				</a>
+				<div class="tv-side">
+					<h2 id="tv-h">Live, Bitcoin-native coverage. <em>Every weekday.</em></h2>
+					<p>Markets, macro and the builders moving the space — streamed daily and syndicated everywhere. One newsroom, on air.</p>
+					<ol class="sched">
+						{#each shows as sh}
+							<li class:now={sh.live}>
+								<span class="mono">{sh.time}</span>
+								<span class="sched-t"><b>{sh.title}</b><span>{sh.note}</span></span>
+								{#if sh.live}<span class="onair-tag sm"><i></i>Now</span>{/if}
+							</li>
+						{/each}
+					</ol>
+				</div>
+			</div>
+		</section>
 
-				<!-- print / collectibles tile -->
-				<a class="tile print-tile" href="#print">
-					<div class="print-covers">
-						{#each heroCovers as c}
-							<img src={c.img} alt={c.t} loading="lazy" />
+		<!-- ================= OPINION ================= -->
+		<section class="voices wrap" id="opinion" aria-labelledby="op-h" data-reveal>
+			<div class="sec-head"><h2 id="op-h">Opinion</h2><a class="more" href="#opinion">All columns →</a></div>
+			<div class="v-grid">
+				{#each opinion as o}
+					<article class="voice">
+						<a href="#opinion">
+							<span class="q" aria-hidden="true">“</span>
+							<blockquote>{o.quote}</blockquote>
+							<h3><span class="u">{o.title}</span></h3>
+							<p class="meta"><b>{o.author}</b> · {o.role}</p>
+						</a>
+					</article>
+				{/each}
+			</div>
+		</section>
+
+		<!-- ================= SECTION FRONTS ================= -->
+		<section class="fronts wrap" aria-label="Sections" data-reveal>
+			{#each fronts as f}
+				<div class="fr">
+					<div class="fr-h">
+						<h2>{f.name}</h2>
+						<span class="mono dim">{f.blurb}</span>
+					</div>
+					<ul>
+						{#each f.stories as s, i}
+							<li class:first={i === 0}>
+								<a href="#latest"><span class="u">{s.title}</span><span class="meta">{agoLabel(s.ago)}</span></a>
+							</li>
+						{/each}
+					</ul>
+					<a class="more" href="#latest">More {f.name} →</a>
+				</div>
+			{/each}
+		</section>
+
+		<!-- ================= B27 ================= -->
+		<section class="event" aria-labelledby="ev-h" data-reveal>
+			<div class="wrap">
+				<p class="eyebrow">The Bitcoin Conference 2027 · Presented by Bitcoin Magazine</p>
+				<h2 id="ev-h" class="ev-word" style="--img:url(/b27/hero-poster.webp)">Nashville</h2>
+				<div class="ev-row">
+					<p class="ev-when"><b>July 15–17, 2027</b><span>Music City Center · Nashville, TN</span></p>
+					<div class="ev-count" role="timer" aria-label="{left.d} days until the conference">
+						<div><b>{left.d}</b><span>Days</span></div>
+						<div><b>{pad(left.h)}</b><span>Hrs</span></div>
+						<div><b>{pad(left.m)}</b><span>Min</span></div>
+						<div><b>{pad(left.s)}</b><span>Sec</span></div>
+					</div>
+					<a class="btn-sub big" href="https://b.tc/conference" target="_blank" rel="noopener">Get tickets <span aria-hidden="true">↗</span></a>
+				</div>
+			</div>
+		</section>
+
+		<!-- ================= PRINT ARCHIVE ================= -->
+		<section class="archive" id="print" aria-labelledby="ar-h" bind:this={archiveEl}>
+			<div class="wrap ar-head" data-reveal>
+				<div>
+					<p class="eyebrow">The Archive · 2012 — 2026</p>
+					<h2 id="ar-h">Print Bitcoin,<br /><em>not money.</em></h2>
+				</div>
+				<div class="ar-copy">
+					<p>We’ve printed Bitcoin Magazine since 2012 — the first publication dedicated entirely to Bitcoin. Four limited-run collector’s issues a year, delivered to your door.</p>
+					<div class="ar-cta">
+						<a class="btn-sub" href="/bitcoin-magazine-store-demo">Subscribe to print</a>
+						<a class="btn-ghost" href="/bitcoin-magazine-store-demo">Shop the archive →</a>
+					</div>
+				</div>
+			</div>
+			<div class="ar-rows" aria-label="Past covers">
+				{#each coverRows as row, r}
+					<div class="ar-row" class:rev={r === 1}>
+						{#each [...row, ...row] as c, i}
+							<a class="cov" href="/bitcoin-magazine-store-demo" tabindex={i >= row.length ? -1 : 0} aria-hidden={i >= row.length}>
+								<img src={c.img} alt={i >= row.length ? '' : `${c.t} cover`} loading="lazy" width="900" height="900" />
+								<span>{c.t}</span>
+							</a>
 						{/each}
 					</div>
-					<div class="print-body">
-						<span class="label">The Collection</span>
-						<h3>Own the print issues</h3>
-						<span class="tv-meta">Since 2012 · Shop →</span>
-					</div>
-				</a>
+				{/each}
 			</div>
-		</div>
+		</section>
 
-		<!-- secondary headlines strip, grounds the dashboard as a real homepage -->
-		<div class="dash-strip">
-			{#each secondary as s}
-				<a class="strip-item" href="#river">
-					<span class="ri-cat">{s.cat}</span>
-					<h4>{s.title}</h4>
-					<span class="ri-by">{s.author} · {s.time}</span>
-				</a>
-			{/each}
-			<div class="scroll-cue"><span>Scroll</span><i></i></div>
-		</div>
-	</section>
-
-	<!-- ===================== LATEST RIVER ===================== -->
-	<section class="river" id="river" data-reveal>
-		<div class="shead">
-			<div class="shead-l"><span class="snum">01</span><h2>Latest</h2></div>
-			<a class="more" href="#river">All stories →</a>
-		</div>
-		<div class="rgrid">
-			{#each river as s, i}
-				<a class="story" href="#river">
-					<span class="s-idx">{String(i + 1).padStart(2, '0')}</span>
-					<span class="s-cat">{s.cat}</span>
-					<h3>{s.title}</h3>
-					<span class="s-by">{s.author} · {s.time}</span>
-				</a>
-			{/each}
-		</div>
-	</section>
-
-	<!-- ===================== BMTV (a vertical) ===================== -->
-	<section class="bmtv" id="bmtv" data-reveal>
-		<div class="bmtv-left">
-			<div class="kicker orange"><span class="knum">02</span>Bitcoin Magazine TV</div>
-			<h2>Live, Bitcoin-native coverage.<br /><em>Every weekday.</em></h2>
-			<p>
-				Markets open, macro, and the builders moving the space — streamed daily and syndicated
-				across every platform. One newsroom, on air.
-			</p>
-			<div class="bmtv-cta">
-				<a class="primary" href="#top">Watch live</a>
-				<a class="ghost" href="#top">All shows</a>
+		<!-- ================= NEWSLETTER ================= -->
+		<section class="brief wrap" id="newsletter" aria-labelledby="nl-h" data-reveal>
+			<div class="brief-copy">
+				<p class="eyebrow">The Bitcoin Brief · Daily</p>
+				<h2 id="nl-h">The day in Bitcoin, <em>before the open.</em></h2>
+				<p>Markets, policy and the one story that matters — written by our newsroom, in your inbox at 7 AM ET.</p>
+				{#if subscribed}
+					<p class="subbed" role="status">You’re in. Check {email} to confirm. ✦</p>
+				{:else}
+					<form class="nl-form" onsubmit={subscribe}>
+						<label class="sr" for="nl-email">Email address</label>
+						<input id="nl-email" type="email" placeholder="you@email.com" bind:value={email} required autocomplete="email" />
+						<button class="btn-sub" type="submit">Subscribe free</button>
+					</form>
+				{/if}
+				<p class="dim mono small">Free · 210,000+ readers · Unsubscribe anytime</p>
 			</div>
-		</div>
-		<div class="bmtv-right">
-			{#each segments as seg}
-				<div class="seg">
-					<div class="seg-time">{seg.time}</div>
-					<div class="seg-main">
-						<h4>{seg.title}</h4>
-						<span>{seg.note}</span>
-					</div>
-					<span class="seg-live">●</span>
+			<div class="mail" aria-hidden="true">
+				<div class="mail-bar"><i></i><i></i><i></i><span>The Bitcoin Brief — Thu, Dec 3</span></div>
+				<div class="mail-body">
+					<div class="mail-logo"><BmLogo /></div>
+					<p class="mail-k">Good morning. Block {fmt(tip + 140)}.</p>
+					<p class="mail-px">BTC <b>${fmt(price)}</b> <em>+3.1%</em></p>
+					<ol>
+						{#each topStories.slice(0, 3) as s}<li>{s.title}</li>{/each}
+					</ol>
 				</div>
-			{/each}
-		</div>
-	</section>
-
-	<!-- ===================== B27 EVENT ===================== -->
-	<section class="event" style="background-image:linear-gradient(90deg,rgba(8,8,10,.94),rgba(8,8,10,.55)),url(/b27/b24-crowd.webp)">
-		<div class="event-inner">
-			<div class="kicker orange"><span class="knum">03</span>The Bitcoin Conference · B27</div>
-			<h2>The world’s largest Bitcoin conference returns to Nashville.</h2>
-			<div class="event-meta">
-				<span><b>July 15–17, 2027</b> · Music City Center</span>
 			</div>
-			<div class="event-stats">
-				<div><b>170K+</b><span>Attendees</span></div>
-				<div><b>21+</b><span>Conferences</span></div>
-				<div><b>150+</b><span>Countries</span></div>
-				<div><b>Since 2019</b><span>Flagship</span></div>
-			</div>
-			<a class="primary" href="https://b.tc/conference" target="_blank" rel="noopener">Get tickets →</a>
-		</div>
-	</section>
+		</section>
+	</main>
 
-	<!-- ===================== PRINT / STORE ===================== -->
-	<section class="print" id="print" data-reveal>
-		<div class="print-copy">
-			<div class="kicker"><span class="knum">04</span>It all started with a magazine</div>
-			<h2>Print Bitcoin, not money.</h2>
-			<p>
-				We’ve printed Bitcoin Magazine since 2012 — the first publication dedicated entirely to
-				Bitcoin. Every quarter, a new limited-run collector’s issue, delivered to your door.
-			</p>
-			<a class="ghost" href="/bitcoin-magazine-store-demo">Visit the store →</a>
-		</div>
-		<div class="print-grid">
-			{#each shop as item}
-				<a class="pcard" href="/bitcoin-magazine-store-demo">
-					<div class="pcard-img has" style={`background-image:url(${item.img})`}></div>
-					<div class="pcard-body">
-						<h4>{item.t}</h4>
-						<span>{item.s}</span>
-						<div class="pprice">{item.price}</div>
-					</div>
-				</a>
-			{/each}
-		</div>
-	</section>
-
-	<!-- ===================== NEWSLETTER ===================== -->
-	<section class="news" id="newsletter">
-		<div class="news-inner">
-			<div class="kicker orange"><span class="knum">05</span>The Bitcoin Brief</div>
-			<h2>The day in Bitcoin, every morning.</h2>
-			<p>Markets, policy, and the one story that matters — in your inbox before the open.</p>
-			{#if subscribed}
-				<div class="subbed">You’re in. Check your inbox to confirm. ✦</div>
-			{:else}
-				<form class="news-form" onsubmit={subscribe}>
-					<input type="email" placeholder="you@email.com" bind:value={email} required />
-					<button class="primary" type="submit">Subscribe free</button>
-				</form>
-			{/if}
-			<div class="news-note">Free · No spam · Unsubscribe anytime</div>
-		</div>
-	</section>
-
-	<!-- ===================== FOOTER ===================== -->
+	<!-- ================= FOOTER ================= -->
 	<footer class="foot">
-		<div class="foot-top">
-			<img class="foot-logo" src="/images/bitcoin-magazine-logo.svg" alt="Bitcoin Magazine" />
+		<div class="wrap">
 			<div class="foot-cols">
-				<div class="fc">
-					<span class="fc-h">Read</span>
-					<a href="#river">News</a><a href="#river">Markets</a><a href="#river">Policy</a>
-				</div>
-				<div class="fc">
-					<span class="fc-h">Watch</span>
-					<a href="#top">BMTV Live</a><a href="#top">Shows</a><a href="#top">Podcasts</a>
-				</div>
-				<div class="fc">
-					<span class="fc-h">Shop</span>
-					<a href="/bitcoin-magazine-store-demo">Issues</a><a href="/bitcoin-magazine-store-demo">Books</a><a href="/bitcoin-magazine-store-demo">Prints</a>
-				</div>
-				<div class="fc">
-					<span class="fc-h">Company</span>
-					<a href="https://b.tc" target="_blank" rel="noopener">BTC Inc</a><a href="https://b.tc/conference" target="_blank" rel="noopener">The Conference</a><a href="#newsletter">Advertise</a>
-				</div>
+				<div class="fc"><h2>Read</h2><a href="#latest">News</a><a href="#latest">Markets</a><a href="#latest">Policy</a><a href="#latest">Technology</a><a href="#opinion">Opinion</a></div>
+				<div class="fc"><h2>Watch</h2><a href="#bmtv">BMTV Live</a><a href="#bmtv">Shows</a><a href="#bmtv">Podcasts</a></div>
+				<div class="fc"><h2>Shop</h2><a href="/bitcoin-magazine-store-demo">Print subscription</a><a href="/bitcoin-magazine-store-demo">Back issues</a><a href="/bitcoin-magazine-store-demo">Books & prints</a></div>
+				<div class="fc"><h2>Company</h2><a href="https://b.tc" target="_blank" rel="noopener">BTC Inc</a><a href="https://b.tc/conference" target="_blank" rel="noopener">The Conference</a><a href="#newsletter">Advertise</a><a href="#newsletter">Careers</a></div>
 			</div>
-		</div>
-		<div class="foot-bottom">
-			<span>© {year} Bitcoin Magazine · A BTC Inc company</span>
-			<span class="fmono">Concept redesign · runs on the shared BMAG backend · demo only</span>
+			<div class="foot-mark"><BmLogo label="Bitcoin Magazine" /></div>
+			<div class="foot-bot">
+				<span>© {year} Bitcoin Magazine · A BTC Inc company</span>
+				<span class="mono">Block {tip.toLocaleString('en-US')} · Concept redesign · demo data</span>
+			</div>
 		</div>
 	</footer>
 </div>
 
 <style>
+	/* ============================================================
+	   TOKENS — Ink (default) and Paper themes
+	   ============================================================ */
 	.bm {
-		--ink: #0b0b0c;
-		--ink2: #141416;
-		--paper: #f4efe6;
-		--paper2: #c9c5bd;
-		--orange: #f7931a;
-		--orange2: #ffb04a;
-		--line: #26262b;
-		--muted: #8a8a93;
-		background: var(--ink);
-		color: var(--paper);
-		font-family: 'Montserrat', system-ui, sans-serif;
-		min-height: 100vh;
-		overflow-x: hidden;
+		--bg: #0c0c0d; --bg2: #111113; --card: #151517;
+		--fg: #f3eee5; --fg2: #bdb8ae; --muted: #8a867f;
+		--line: #242428; --line2: #36363c; --chip: rgba(255, 255, 255, 0.06);
+		--accent: #f7931a; --accent-text: #f7931a; --on-accent: #1a1206;
+		--up: #3ecf8e; --down: #ff5a4d;
+		--serif: 'EB Garamond', Georgia, serif;
+		--sans: 'Montserrat', system-ui, sans-serif;
+		--mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+		--max: 1360px; --gut: 32px;
+		--ease: cubic-bezier(.2, .7, .2, 1);
+		background: var(--bg); color: var(--fg);
+		font-family: var(--sans); min-height: 100vh; overflow-x: clip;
+		transition: background-color .4s ease, color .4s ease;
 	}
-	.bm :global(::selection) { background: var(--orange); color: #1a1206; }
+	:global(html[data-bm-theme='paper']) .bm {
+		--bg: #f2ede3; --bg2: #ebe4d6; --card: #f9f6f0;
+		--fg: #15130f; --fg2: #4a463f; --muted: #6f695f;
+		--line: #d8cfbf; --line2: #c4baa8; --chip: rgba(21, 19, 15, 0.06);
+		--accent: #f08a10; --accent-text: #a64e00; --on-accent: #1a1206;
+		--up: #0d7f4b; --down: #c32f27;
+	}
+	:global(html[data-bm-theme='paper']) { color-scheme: light; }
+	:global(html:has(.bm)) { background: #0c0c0d; scroll-padding-top: 80px; }
+	:global(html[data-bm-theme='paper']:has(.bm)) { background: #f2ede3; }
+
+	.bm :global(::selection) { background: var(--accent); color: #1a1206; }
 	.bm a { color: inherit; text-decoration: none; }
-	h1, h2, h3, h4 { font-family: 'EB Garamond', Georgia, serif; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
-	em { font-family: 'EB Garamond', Georgia, serif; font-style: italic; color: var(--orange); }
+	.bm :global(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+	h1, h2, h3, p, figure, ol, ul, blockquote { margin: 0; }
+	ol, ul { list-style: none; padding: 0; }
+	h2, h3 { font-family: var(--serif); font-weight: 500; letter-spacing: -0.012em; }
+	em { font-family: var(--serif); font-style: italic; color: var(--accent-text); font-weight: 400; }
+	button { font-family: inherit; }
+	.show-s { display: none; }
+	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+	.mono { font-family: var(--mono); }
+	.dim { color: var(--muted); }
+	.small { font-size: 11px; }
+	.wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
+	.skip { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 10px 14px; background: var(--accent); color: var(--on-accent) !important; font-weight: 700; border-radius: 6px; transform: translateY(-150%); transition: transform .2s; }
+	.skip:focus { transform: none; }
 
-	.kicker {
-		display: inline-flex; align-items: center; gap: 12px;
-		font-size: 11.5px; font-weight: 700; letter-spacing: 0.18em;
-		text-transform: uppercase; color: var(--paper2); margin-bottom: 16px;
-		font-family: 'Montserrat', sans-serif;
+	/* shared micro-typography */
+	.eyebrow { font: 700 10.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--accent-text); }
+	.kick { display: flex; align-items: center; gap: 10px; font: 700 10.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; margin-bottom: 12px; }
+	.kick .cat { color: var(--accent-text); }
+	.kick .dim { font-family: var(--mono); font-weight: 500; letter-spacing: .02em; text-transform: none; }
+	.tag { background: var(--accent); color: var(--on-accent); padding: 4px 6px 3px; border-radius: 3px; letter-spacing: .1em; }
+	.meta { font: 500 11px/1.4 var(--mono); color: var(--muted); }
+	.live-tag { display: inline-flex; align-items: center; gap: 6px; color: var(--down); font: 700 10.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; }
+	.live-tag i, i.onair, .onair-tag i { width: 7px; height: 7px; border-radius: 50%; background: var(--down); animation: blink 1.6s ease-in-out infinite; display: inline-block; }
+	@keyframes blink { 50% { opacity: .25; } }
+
+	/* editorial hover: an underline that draws in under the headline */
+	.u { background-image: linear-gradient(currentColor, currentColor); background-size: 0% 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size .45s var(--ease); padding-bottom: 1px; }
+	a:hover .u, a:focus-visible .u { background-size: 100% 1px; }
+
+	.btn-sub { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--accent); color: var(--on-accent) !important; border: none; border-radius: 999px; padding: 9px 18px; font: 700 12.5px/1 var(--sans); letter-spacing: .02em; cursor: pointer; transition: transform .2s var(--ease), box-shadow .2s, filter .2s; white-space: nowrap; }
+	.btn-sub:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -10px var(--accent); filter: brightness(1.06); }
+	.btn-sub.wide { width: 100%; padding: 12px; }
+	.btn-sub.big { padding: 16px 28px; font-size: 14px; }
+	.btn-ghost { display: inline-flex; align-items: center; padding: 12px 20px; border-radius: 999px; border: 1px solid var(--line2); font: 700 12.5px/1 var(--sans); transition: border-color .2s, color .2s; }
+	.btn-ghost:hover { border-color: var(--accent); color: var(--accent-text); }
+	.card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; transition: background-color .4s ease, border-color .4s ease; }
+	.card-h { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-size: 10px; }
+	.more { font: 700 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); white-space: nowrap; }
+	.more:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+	/* ============================================================
+	   COMPACT BAR
+	   ============================================================ */
+	.bar { position: fixed; top: 0; left: 0; right: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%); border-bottom: 1px solid var(--line); transform: translateY(-105%); transition: transform .45s var(--ease); }
+	.bar.show { transform: none; }
+	.bar-in { max-width: var(--max); margin: 0 auto; padding: 10px var(--gut); display: flex; align-items: center; gap: 28px; }
+	.bar-logo { display: flex; flex-shrink: 0; }
+	.bar-logo :global(svg) { height: 26px; width: auto; color: var(--fg); }
+	.bar-nav { display: flex; gap: 20px; flex: 1; overflow-x: auto; scrollbar-width: none; }
+	.bar-nav::-webkit-scrollbar { display: none; }
+	.bar-nav a { font: 700 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg2); white-space: nowrap; padding: 6px 0; transition: color .2s; }
+	.bar-nav a:hover { color: var(--fg); }
+	.bar-r { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+	.bar-px { font: 600 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; transition: color .6s; }
+	.bar-px i { font-style: normal; color: var(--muted); margin-right: 4px; font-weight: 500; }
+	.bar-px.up, .tk.up b { color: var(--up); transition: none; }
+	.bar-px.dn, .tk.dn b { color: var(--down); transition: none; }
+	.icon-btn { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line2); background: none; color: var(--fg); cursor: pointer; transition: border-color .2s; }
+	.icon-btn:hover { border-color: var(--accent); }
+	.icon-btn svg, .search-pill svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+	/* ============================================================
+	   UTILITY STRIP + MASTHEAD
+	   ============================================================ */
+	.util { max-width: var(--max); margin: 0 auto; padding: 12px var(--gut); display: flex; align-items: center; gap: 24px; font: 500 11.5px/1 var(--mono); color: var(--fg2); border-bottom: 1px solid var(--line); }
+	.util-l { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+	.util-l b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
+	.sep { width: 1px; height: 12px; background: var(--line2); }
+	.util-tape { display: flex; gap: 22px; margin: 0 auto; white-space: nowrap; overflow: hidden; }
+	.tk { display: inline-flex; gap: 7px; align-items: baseline; }
+	.tk i { font-style: normal; color: var(--muted); }
+	.tk b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; transition: color .6s; }
+	.tk em.pos { font-family: var(--mono); font-style: normal; color: var(--up); font-size: 11px; }
+	.util-r { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+	.search-pill { display: inline-flex; align-items: center; gap: 8px; background: var(--chip); border: 1px solid var(--line); color: var(--fg2); border-radius: 999px; padding: 6px 8px 6px 12px; font: 500 11.5px/1 var(--mono); cursor: pointer; transition: border-color .2s, color .2s; }
+	.search-pill:hover { border-color: var(--accent); color: var(--fg); }
+	.search-pill kbd { font: 600 10px/1 var(--mono); padding: 3px 5px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); }
+	.theme-btn { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; color: var(--fg2); font: 500 11.5px/1 var(--mono); cursor: pointer; padding: 4px; }
+	.tg { position: relative; width: 30px; height: 17px; border-radius: 99px; background: var(--chip); border: 1px solid var(--line2); }
+	.tg i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--fg); transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
+	.theme-btn[aria-pressed='true'] .tg i { transform: translateX(13px); background: var(--accent); }
+	.util-link { color: var(--fg); font-weight: 600; }
+
+	.mast { max-width: var(--max); margin: 0 auto; padding: 34px var(--gut) 26px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; }
+	.mast-logo { display: flex; justify-content: center; transform: translateY(calc(var(--sy, 0) * 28px)) scale(calc(1 - var(--sy, 0) * .1)); opacity: calc(1 - var(--sy, 0) * .7); will-change: transform; }
+	.mast-logo :global(svg) { width: clamp(260px, 46vw, 660px); height: auto; color: var(--fg); animation: wipe 1.1s cubic-bezier(.7,0,.2,1) both .05s; }
+	@keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+	.mast-flank { display: flex; flex-direction: column; gap: 8px; font: 500 11px/1.2 var(--mono); color: var(--muted); animation: rise .8s var(--ease) both .5s; }
+	.mast-flank.r { align-items: flex-end; text-align: right; }
+	.mast-flank a { color: var(--fg2); display: inline-flex; align-items: center; gap: 7px; transition: color .2s; }
+	.mast-flank a:hover { color: var(--accent-text); }
+
+	.secnav { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); display: flex; align-items: center; gap: 20px; }
+	.secnav-in { flex: 1; display: flex; justify-content: center; gap: clamp(16px, 2.2vw, 34px); border-top: 1px solid var(--fg); border-bottom: 1px solid var(--line); padding: 13px 0; overflow-x: auto; scrollbar-width: none; animation: rule 1s var(--ease) both .3s; }
+	.secnav-in::-webkit-scrollbar { display: none; }
+	@keyframes rule { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
+	.secnav-in a { position: relative; font: 700 11.5px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--fg2); white-space: nowrap; padding: 4px 0; transition: color .2s; }
+	.secnav-in a::after { content: ''; position: absolute; left: 0; right: 0; bottom: -14px; height: 2px; background: var(--accent); transform: scaleX(0); transition: transform .3s var(--ease); }
+	.secnav-in a:hover { color: var(--fg); }
+	.secnav-in a:hover::after, .secnav-in a.on::after { transform: scaleX(1); }
+	.secnav-in a.on { color: var(--fg); }
+	.secnav-pro { display: none; }
+
+	/* ============================================================
+	   THE FRONT
+	   ============================================================ */
+	.front { max-width: var(--max); margin: 0 auto; padding: 36px var(--gut) 56px; display: grid; grid-template-columns: 1fr 340px; grid-template-areas: 'lead rail' 'tops rail'; column-gap: 44px; row-gap: 40px; }
+	.lead { grid-area: lead; }
+	.lead-text { padding-top: 6px; }
+	.lead-h { font: 500 clamp(36px, 4.1vw, 62px)/1.0 var(--serif); letter-spacing: -0.025em; margin-bottom: 20px; text-wrap: balance; }
+	.lead-h .w { display: inline-block; overflow: hidden; vertical-align: top; padding-bottom: .08em; margin-bottom: -.08em; }
+	.lead-h .w > span { display: inline-block; animation: up .9s var(--ease) both; animation-delay: calc(.35s + var(--i) * 38ms); }
+	@keyframes up { from { transform: translateY(105%); } }
+	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+	.lead-dek { font: 400 18px/1.5 var(--serif); color: var(--fg2); margin-bottom: 18px; max-width: 44ch; animation: rise .8s var(--ease) both .8s; }
+	.byline { font: 500 11.5px/1 var(--mono); color: var(--muted); animation: rise .8s var(--ease) both .9s; }
+	.byline b { color: var(--fg); font-weight: 600; }
+	.lead .kick { animation: rise .7s var(--ease) both .25s; }
+	.lead-fig { display: flex; flex-direction: column; gap: 10px; }
+	.lead-img { position: relative; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 4px; background: var(--bg2); animation: reveal 1.3s cubic-bezier(.7,0,.2,1) both .2s; }
+	@keyframes reveal { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+	.lead-img img { width: 100%; height: 100%; object-fit: cover; display: block; animation: settle 1.8s var(--ease) both .2s; transition: transform 1.2s var(--ease); }
+	@keyframes settle { from { transform: scale(1.14); } }
+	.lead:has(.lead-a:hover, .lead-img:hover) .lead-img img { transform: scale(1.04); }
+	.lead:has(.lead-a:hover, .lead-img:hover) .lead-h { color: color-mix(in srgb, var(--fg) 82%, var(--accent)); }
+	.lead-h { transition: color .4s ease; }
+	.lead-img { display: block; }
+	.lead-fig figcaption { font: 500 10.5px/1.45 var(--mono); color: var(--muted); }
+	.lead { display: grid; grid-template-columns: 1fr 1fr; column-gap: 36px; align-content: start; }
+	.lead-text { grid-column: 1; grid-row: 1; }
+	.lead-fig { grid-column: 2; grid-row: 1 / span 2; }
+	.lead-rel { grid-column: 1; grid-row: 2; align-self: end; border-top: 1px solid var(--line); display: flex; flex-direction: column; animation: rise .8s var(--ease) both 1s; }
+	.lead-rel li { padding: 14px 0; }
+	.lead-rel li + li { border-top: 1px solid var(--line); }
+	.lead-rel a { display: flex; flex-direction: column; gap: 6px; font: 500 17px/1.25 var(--serif); }
+	.lead-rel li:first-child a::before { content: 'Related'; font: 700 10px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+	.rail { grid-area: rail; display: flex; flex-direction: column; gap: 32px; border-left: 1px solid var(--line); padding-left: 44px; margin-left: -1px; animation: rise .9s var(--ease) both .55s; }
+	.mk { padding: 20px 20px 18px; }
+	.mostread .eyebrow { display: block; padding-bottom: 12px; border-bottom: 1px solid var(--fg); margin-bottom: 4px; }
+	.mostread li a { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+	.mr-n { font: 400 34px/0.9 var(--serif); color: var(--accent-text); font-variant-numeric: lining-nums; }
+	.mr-t { display: flex; flex-direction: column; gap: 6px; font: 500 16.5px/1.25 var(--serif); }
+	.mr-m { font: 700 9.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+
+	.tops { grid-area: tops; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--fg); }
+	.top { padding: 18px 22px 0; border-left: 1px solid var(--line); animation: rise .8s var(--ease) both; animation-delay: calc(1s + var(--d) * 80ms); }
+	.top:first-child { padding-left: 0; border-left: none; }
+	.top:last-child { padding-right: 0; }
+	.top h3 { font: 500 20px/1.18 var(--serif); margin-bottom: 10px; }
+	.top-dek { font-size: 13.5px; line-height: 1.5; color: var(--fg2); margin-bottom: 10px; }
+
+	/* ============================================================
+	   THE CHAIN
+	   ============================================================ */
+	.chainband { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 34px 0; transition: background-color .4s ease; }
+
+	/* ============================================================
+	   LATEST + SIDE
+	   ============================================================ */
+	.latest { display: grid; grid-template-columns: 1fr 340px; gap: 44px; padding-top: 64px; padding-bottom: 80px; }
+	.riv, .side, .lead, .rail, .tops, .lead-text { min-width: 0; }
+	.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--fg); padding-bottom: 12px; }
+	.sec-head h2 { font: 500 clamp(34px, 3.4vw, 48px)/1 var(--serif); letter-spacing: -0.02em; }
+	.upd { font: 500 11px/1 var(--mono); color: var(--muted); }
+	.filters { display: flex; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+	.filters button { background: none; border: 1px solid transparent; color: var(--fg2); padding: 8px 13px; border-radius: 999px; font: 700 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; transition: color .2s, background-color .2s, border-color .2s; }
+	.filters button:hover { color: var(--fg); border-color: var(--line2); }
+	.filters button.on { background: var(--fg); color: var(--bg); }
+	.ri a { display: grid; grid-template-columns: 64px 1fr; gap: 20px; padding: 22px 0; border-bottom: 1px solid var(--line); }
+	.ri a.has-img { grid-template-columns: 64px 1fr 120px; }
+	.ri-time { font: 500 12px/1.6 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+	.ri .kick { margin-bottom: 8px; }
+	.ri h3 { font: 500 clamp(21px, 1.8vw, 25px)/1.18 var(--serif); margin-bottom: 8px; }
+	.ri-dek { font-size: 14.5px; line-height: 1.5; color: var(--fg2); margin-bottom: 10px; max-width: 62ch; }
+	.ri-img { aspect-ratio: 3 / 4; overflow: hidden; border-radius: 3px; background: #fff; box-shadow: 0 14px 30px -18px rgba(0,0,0,.7); }
+	.ri-img img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.32); transition: transform .6s var(--ease); display: block; }
+	.ri a:hover .ri-img img { transform: scale(1.4); }
+	.more-btn { margin-top: 20px; width: 100%; display: flex; justify-content: center; gap: 10px; padding: 15px; background: none; border: 1px solid var(--line2); border-radius: 999px; color: var(--fg); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; transition: border-color .2s, background-color .2s; }
+	.more-btn:hover { border-color: var(--accent); background: var(--chip); }
+
+	.side-in { position: sticky; top: 78px; display: flex; flex-direction: column; gap: 20px; }
+	.mkt { width: 100%; border-collapse: collapse; }
+	.mkt tr + tr { border-top: 1px solid var(--line); }
+	.mkt th { text-align: left; padding: 10px 0; font-weight: 400; display: flex; flex-direction: column; gap: 3px; }
+	.mkt th b { font: 700 12px/1 var(--mono); }
+	.mkt th span { font-size: 11px; color: var(--muted); }
+	.mkt td { text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; padding: 10px 0 10px 8px; }
+	.mkt .chg { color: var(--up); font-weight: 600; width: 62px; }
+	.mkt .chg.neg { color: var(--down); }
+	.brief-mini { display: flex; flex-direction: column; gap: 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--card)), var(--card) 60%); }
+	.brief-mini p { font: 400 17px/1.35 var(--serif); color: var(--fg); }
+
+	/* ============================================================
+	   BMTV — always a dark studio, even on Paper
+	   ============================================================ */
+	.tv { background: #070708; color: #f3eee5; padding: 80px 0; --fg: #f3eee5; --fg2: #b8b3aa; --muted: #8a867f; --line: #222226; --line2: #333338; --accent-text: #f7931a; --chip: rgba(255,255,255,.06); }
+	.tv-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 56px; align-items: center; }
+	.player { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; display: block; isolation: isolate; box-shadow: 0 40px 100px -40px rgba(247,147,26,.25); }
+	.player img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; transition: transform 1.2s var(--ease); z-index: -2; }
+	.player:hover img { transform: scale(1.04); }
+	.pl-scrim { position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(5,5,6,.95) 0%, rgba(5,5,6,.4) 40%, rgba(5,5,6,.15) 70%, rgba(5,5,6,.5) 100%); }
+	.pl-top { position: absolute; top: 18px; left: 20px; right: 20px; display: flex; justify-content: space-between; font-size: 11px; color: #d8d3ca; }
+	.onair-tag { display: inline-flex; align-items: center; gap: 7px; background: rgba(255,90,77,.14); color: #ff6b5f; border: 1px solid rgba(255,90,77,.35); padding: 6px 10px; border-radius: 99px; font: 700 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; }
+	.onair-tag.sm { padding: 4px 8px; font-size: 9px; }
+	.onair-tag i { background: #ff5a4d; }
+	.pl-play { position: absolute; top: 45%; left: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; display: grid; place-items: center; background: #f7931a; transition: transform .35s cubic-bezier(.3,1.5,.5,1); }
+	.pl-play svg { width: 28px; height: 28px; fill: #1a1206; margin-left: 4px; }
+	.player:hover .pl-play { transform: scale(1.1); }
+	.pl-play::after { content: ''; position: absolute; inset: -10px; border-radius: 50%; border: 1px solid rgba(247,147,26,.5); animation: ring 2.4s ease-out infinite; }
+	@keyframes ring { from { transform: scale(.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
+	.pl-bot { position: absolute; left: 24px; right: 24px; bottom: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 11px; }
+	.pl-title { font: 500 clamp(30px, 3vw, 44px)/1 var(--serif); }
+	.pl-prog { height: 3px; background: rgba(255,255,255,.16); border-radius: 3px; overflow: hidden; }
+	.pl-prog i { display: block; height: 100%; width: 38%; background: #ff5a4d; }
+	.tv-side h2 { font: 500 clamp(32px, 3.2vw, 46px)/1.05 var(--serif); margin-bottom: 18px; }
+	.tv-side > p { color: var(--fg2); font-size: 15.5px; line-height: 1.6; margin-bottom: 28px; max-width: 46ch; }
+	.sched { border-top: 1px solid var(--line); }
+	.sched li { display: grid; grid-template-columns: 82px 1fr auto; gap: 16px; align-items: center; padding: 15px 0; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
+	.sched-t { display: flex; flex-direction: column; gap: 3px; }
+	.sched-t b { font: 500 19px/1.1 var(--serif); color: var(--fg); }
+	.sched-t span { font-size: 12.5px; color: var(--fg2); }
+	.sched li.now .mono { color: #ff6b5f; }
+
+	/* ============================================================
+	   OPINION
+	   ============================================================ */
+	.voices { padding-top: 80px; padding-bottom: 72px; }
+	.v-grid { display: grid; grid-template-columns: repeat(3, 1fr); }
+	.voice { padding: 30px 32px 0; border-left: 1px solid var(--line); }
+	.voice:first-child { padding-left: 0; border-left: none; }
+	.voice:last-child { padding-right: 0; }
+	.voice a { display: flex; flex-direction: column; height: 100%; }
+	.q { font: 400 96px/0.5 var(--serif); color: var(--accent); height: 40px; display: block; transition: transform .5s var(--ease); transform-origin: left top; }
+	.voice a:hover .q { transform: scale(1.12) rotate(-4deg); }
+	blockquote { font: italic 400 clamp(22px, 1.9vw, 27px)/1.25 var(--serif); margin-bottom: 24px; flex: 1; text-wrap: pretty; }
+	.voice h3 { font: 600 14px/1.35 var(--sans); letter-spacing: -0.005em; margin-bottom: 8px; }
+	.voice .meta b { color: var(--fg); font-weight: 600; }
+
+	/* ============================================================
+	   SECTION FRONTS
+	   ============================================================ */
+	.fronts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; padding-bottom: 88px; }
+	.fr { padding: 0 26px; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+	.fr:first-child { padding-left: 0; border-left: none; }
+	.fr:last-child { padding-right: 0; }
+	.fr-h { border-top: 3px solid var(--fg); padding-top: 14px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
+	.fr-h h2 { font: 500 30px/1 var(--serif); }
+	.fr-h .mono { font-size: 10.5px; }
+	.fr ul { flex: 1; }
+	.fr li a { display: flex; flex-direction: column; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); font: 500 17px/1.25 var(--serif); }
+	.fr li.first a { font-size: 21px; }
+	.fr .more { margin-top: 16px; }
+
+	/* ============================================================
+	   EVENT
+	   ============================================================ */
+	.event { padding: 72px 0 80px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; }
+	.ev-word {
+		font: 500 clamp(80px, 25.5vw, 390px)/0.8 var(--serif); letter-spacing: -0.05em; margin: 14px 0 30px -0.05em; white-space: nowrap;
+		background: linear-gradient(180deg, rgba(255,214,160,.42) 0%, rgba(247,147,26,.28) 55%, rgba(247,147,26,.62) 100%), var(--img) center 45% / cover;
+		-webkit-background-clip: text; background-clip: text; color: transparent;
+		filter: saturate(1.2) contrast(1.1);
+		padding-bottom: .06em;
 	}
-	.kicker.orange { color: var(--orange); }
-	/* quiet numbered index that runs down the page like a contents list */
-	.knum {
-		font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
-		color: var(--orange); padding: 3px 7px; border: 1px solid var(--line);
-		border-radius: 4px; font-variant-numeric: tabular-nums;
+	@supports not ((background-clip: text) or (-webkit-background-clip: text)) { .ev-word { color: var(--fg); background: none; } }
+	.ev-row { display: grid; grid-template-columns: 1fr auto auto; gap: 48px; align-items: center; border-top: 1px solid var(--line); padding-top: 26px; }
+	.ev-when { display: flex; flex-direction: column; gap: 6px; }
+	.ev-when b { font: 500 26px/1 var(--serif); }
+	.ev-when span { font: 500 12px/1 var(--mono); color: var(--muted); }
+	.ev-count { display: flex; gap: 22px; }
+	.ev-count div { display: flex; flex-direction: column; gap: 6px; align-items: center; min-width: 52px; }
+	.ev-count b { font: 500 36px/1 var(--mono); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
+	.ev-count span { font: 700 9.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+
+	/* ============================================================
+	   ARCHIVE — scroll-linked cover drift
+	   ============================================================ */
+	.archive { padding: 88px 0 72px; overflow: hidden; --ap: .5; }
+	.ar-head { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: end; margin-bottom: 48px; }
+	.ar-head h2 { font: 500 clamp(44px, 5.4vw, 84px)/0.95 var(--serif); letter-spacing: -0.03em; margin-top: 14px; }
+	.ar-copy p { color: var(--fg2); font-size: 15.5px; line-height: 1.6; margin-bottom: 22px; max-width: 48ch; }
+	.ar-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+	.ar-cta .btn-sub { padding: 13px 22px; }
+	.ar-rows { display: flex; flex-direction: column; gap: 18px; }
+	.ar-row { display: flex; gap: 18px; width: max-content; transform: translateX(calc(-6% - var(--ap) * 22%)); will-change: transform; }
+	.ar-row.rev { transform: translateX(calc(-28% + var(--ap) * 22%)); }
+	.cov { position: relative; width: clamp(170px, 17vw, 240px); aspect-ratio: 3 / 4; border-radius: 4px; overflow: hidden; background: #fff; flex-shrink: 0; box-shadow: 0 24px 50px -28px rgba(0,0,0,.7); }
+	.cov img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.32); transition: transform .7s var(--ease); display: block; }
+	.cov span { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 10px; font: 700 10px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.8)); opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s var(--ease); }
+	.cov:hover img { transform: scale(1.4); }
+	.cov:hover span, .cov:focus-visible span { opacity: 1; transform: none; }
+
+	/* ============================================================
+	   NEWSLETTER
+	   ============================================================ */
+	.brief { display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: center; padding-top: 88px; padding-bottom: 96px; border-top: 1px solid var(--line); }
+	.brief-copy h2 { font: 500 clamp(40px, 4.6vw, 68px)/0.98 var(--serif); letter-spacing: -0.03em; margin: 16px 0 18px; }
+	.brief-copy > p:not(.eyebrow):not(.subbed):not(.dim) { color: var(--fg2); font-size: 16px; line-height: 1.6; margin-bottom: 26px; max-width: 46ch; }
+	.nl-form { display: flex; gap: 8px; max-width: 500px; padding: 6px; border: 1px solid var(--line2); border-radius: 999px; background: var(--card); margin-bottom: 14px; transition: border-color .2s; }
+	.nl-form:focus-within { border-color: var(--accent); }
+	.nl-form input { flex: 1; min-width: 0; background: none; border: none; outline: none; color: var(--fg); font: 400 15px/1 var(--sans); padding: 0 14px; }
+	.nl-form .btn-sub { padding: 13px 20px; }
+	.subbed { font: 400 22px/1.3 var(--serif); color: var(--accent-text); margin-bottom: 14px; }
+	.mail { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; transform: rotate(1.5deg); box-shadow: 0 50px 100px -50px rgba(0,0,0,.7); transition: transform .6s var(--ease); }
+	.mail:hover { transform: rotate(0) translateY(-4px); }
+	.mail-bar { display: flex; align-items: center; gap: 6px; padding: 11px 14px; border-bottom: 1px solid var(--line); font: 500 10.5px/1 var(--mono); color: var(--muted); }
+	.mail-bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--line2); }
+	.mail-bar span { margin-left: 10px; }
+	.mail-body { padding: 26px 28px 30px; }
+	.mail-logo :global(svg) { width: 150px; height: auto; color: var(--fg); margin-bottom: 20px; }
+	.mail-k { font: italic 400 22px/1.2 var(--serif); margin-bottom: 8px; }
+	.mail-px { font: 500 13px/1 var(--mono); color: var(--fg2); margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+	.mail-px b { color: var(--fg); }
+	.mail-px em { font-family: var(--mono); font-style: normal; color: var(--up); }
+	.mail ol { counter-reset: m; display: flex; flex-direction: column; gap: 12px; }
+	.mail li { counter-increment: m; display: grid; grid-template-columns: 22px 1fr; font: 500 16px/1.3 var(--serif); }
+	.mail li::before { content: counter(m) '.'; font: 600 12px/1.6 var(--mono); color: var(--accent-text); }
+
+	/* ============================================================
+	   FOOTER
+	   ============================================================ */
+	.foot { border-top: 1px solid var(--line); padding: 64px 0 28px; background: var(--bg2); transition: background-color .4s ease; }
+	.foot-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; }
+	.fc { display: flex; flex-direction: column; gap: 11px; }
+	.fc h2 { font: 700 10.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 6px; }
+	.fc a { font-size: 14px; color: var(--fg2); width: fit-content; transition: color .2s; }
+	.fc a:hover { color: var(--fg); }
+	.foot-mark { margin: 72px 0 26px; }
+	.foot-mark :global(svg) { width: 100%; height: auto; color: var(--fg); opacity: .94; }
+	.foot-bot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding-top: 20px; font-size: 11.5px; color: var(--muted); }
+
+	/* ============================================================
+	   SCROLL REVEAL (only when JS is live)
+	   ============================================================ */
+	.bm.js :global([data-reveal]) { opacity: 0; transform: translateY(28px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
+	.bm.js :global([data-reveal].in) { opacity: 1; transform: none; }
+
+	/* ============================================================
+	   RESPONSIVE
+	   ============================================================ */
+	@media (max-width: 1240px) {
+		.util-tape .tk:nth-child(n+3) { display: none; }
+		.bar-in { flex-wrap: wrap; row-gap: 4px; padding-bottom: 0; }
+		.bar-nav { order: 3; flex-basis: 100%; gap: 18px; padding: 2px 0 8px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); }
+		.bar-r { margin-left: auto; }
+		.tops { grid-template-columns: 1fr 1fr; row-gap: 26px; }
+		.top:nth-child(3) { padding-left: 0; border-left: none; }
+		.top { padding-bottom: 4px; }
 	}
-	.kicker.orange .knum { color: var(--orange); border-color: rgba(247,147,26,.32); }
-
-	/* ---------- TERMINAL BAR / NAV ---------- */
-	.nav {
-		position: fixed; top: 0; left: 0; right: 0; z-index: 50;
-		background: rgba(10,10,12,.86); backdrop-filter: blur(14px) saturate(140%);
-		border-bottom: 1px solid var(--line);
-		transition: background .35s ease, box-shadow .35s ease;
+	@media (max-width: 1080px) {
+		.front { grid-template-columns: 1fr; grid-template-areas: 'lead' 'rail' 'tops'; }
+		.rail { border-left: none; padding-left: 0; margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
+		.latest { grid-template-columns: 1fr; }
+		.side-in { position: static; display: grid; grid-template-columns: 1fr 1fr; }
+		.tv-grid { grid-template-columns: 1fr; gap: 36px; }
+		.fronts { grid-template-columns: 1fr 1fr; row-gap: 44px; }
+		.fr:nth-child(3) { padding-left: 0; border-left: none; }
+		.ev-row { grid-template-columns: 1fr auto; }
+		.ev-row .btn-sub { grid-column: 1 / -1; justify-self: start; }
+		.brief { grid-template-columns: 1fr; gap: 48px; }
+		.mail { max-width: 520px; }
 	}
-	.nav.solid { background: rgba(10,10,12,.96); box-shadow: 0 14px 34px -22px rgba(0,0,0,.95); }
-	.nav-top { display: flex; align-items: center; gap: 24px; padding: 12px 40px; }
-	.brand { flex-shrink: 0; display: flex; align-items: center; }
-	.brand img { height: 19px; width: auto; display: block; }
-
-	/* live tape — the constant heartbeat in the bar */
-	.tape { display: flex; align-items: center; gap: 0; margin: 0 auto 0 4px; overflow: hidden; flex: 1; -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
-	.tape .dot { width: 7px; height: 7px; border-radius: 50%; background: #46c17f; margin-right: 16px; flex-shrink: 0; box-shadow: 0 0 0 0 rgba(70,193,127,.6); animation: pulse 2.2s infinite; }
-	@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(70,193,127,.55); } 70% { box-shadow: 0 0 0 7px rgba(70,193,127,0); } 100% { box-shadow: 0 0 0 0 rgba(70,193,127,0); } }
-	.tape .tk { display: inline-flex; align-items: baseline; gap: 7px; padding: 0 20px; border-left: 1px solid var(--line); font-size: 12.5px; white-space: nowrap; }
-	.tape .tk:first-of-type { border-left: none; }
-	.tape .tk i { font-style: normal; font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-	.tape .tk b { font-weight: 800; font-variant-numeric: tabular-nums; }
-	.tape .tk em { font-style: normal; color: var(--muted); font-size: 11px; }
-	.tape .tk em.up { color: #46c17f; font-weight: 700; }
-
-	.navright { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-	.sub-btn { background: var(--orange); color: #1a1206; border-radius: 999px; padding: 8px 18px; font-size: 12.5px; font-weight: 800; letter-spacing: .02em; transition: background .2s; }
-	.sub-btn:hover { background: var(--orange2); }
-	.burger { display: none; background: none; border: none; color: var(--paper); font-size: 20px; cursor: pointer; }
-
-	/* newspaper section nav — collapses to 0 height until lifted */
-	.links { display: flex; align-items: center; gap: 22px; padding: 0 40px; max-height: 0; opacity: 0; overflow: hidden; border-top: 1px solid transparent; transition: max-height .4s ease, opacity .3s ease, padding .4s ease, border-color .4s ease; }
-	.nav.full .links { max-height: 54px; opacity: 1; padding: 11px 40px; border-top: 1px solid var(--line); }
-	.links a { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--paper2); text-transform: uppercase; transition: color .2s; }
-	.links a:hover { color: var(--orange); }
-	.links-spacer { flex: 1; }
-	.search { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; }
-	.search .sicon { color: var(--muted); font-size: 14px; }
-	.search input { background: transparent; border: none; outline: none; color: var(--paper); font-size: 12.5px; width: 170px; font-family: inherit; }
-
-	.mobile { position: fixed; top: 48px; left: 0; right: 0; z-index: 49; background: rgba(10,10,12,.98); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 40px 22px; gap: 14px; }
-	.mobile a { font-size: 15px; font-weight: 600; color: var(--paper2); text-transform: uppercase; letter-spacing: .04em; }
-
-	/* ---------- LANDING DASHBOARD ---------- */
-	.dash { max-width: 1320px; margin: 0 auto; padding: 84px 40px 30px; }
-	.dash-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 20px; height: clamp(560px, 74vh, 760px); }
-
-	/* cinematic lead */
-	.lead { position: relative; display: flex; align-items: flex-end; border-radius: 14px; overflow: hidden; background: var(--ink2); min-height: 420px; isolation: isolate; }
-	.lead::before { content: ''; position: absolute; inset: 0; background-image: var(--bg); background-size: cover; background-position: center; transform: scale(1.04); transition: transform 7s ease; z-index: 0; animation: kb 22s ease-in-out infinite alternate; }
-	@keyframes kb { from { transform: scale(1.02) translate(0,0); } to { transform: scale(1.12) translate(-1.5%, -2%); } }
-	.lead:hover::before { transform: scale(1.09); }
-	.lead-scrim { position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, rgba(6,6,8,.96) 2%, rgba(6,6,8,.72) 34%, rgba(6,6,8,.12) 72%, rgba(6,6,8,.28) 100%); }
-	.lead-inner { position: relative; z-index: 2; padding: 40px 44px 40px; max-width: 780px; }
-	.lead-inner h1 { font-size: clamp(33px, 3.9vw, 58px); line-height: 1.02; letter-spacing: -0.018em; margin-bottom: 18px; text-shadow: 0 2px 30px rgba(0,0,0,.5); }
-	.lead-inner .dek { font-size: 16.5px; line-height: 1.5; color: var(--paper2); margin: 0 0 20px; max-width: 52ch; }
-	.lead-inner .byline { display: inline-flex; align-items: center; gap: 12px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; font-weight: 600; color: var(--muted); font-family: 'Montserrat', sans-serif; }
-	.lead-inner .byline b { color: var(--paper); font-weight: 700; }
-	.lead-inner .byline .bydot { width: 3px; height: 3px; border-radius: 50%; background: var(--orange); }
-	.lead:hover .byline { color: var(--orange); }
-	.lead-inner .kicker { margin-bottom: 14px; color: var(--orange); }
-	.lead-inner .kicker .knum { color: var(--orange); border-color: rgba(247,147,26,.4); background: rgba(247,147,26,.08); }
-
-	/* right rail of tiles */
-	.rail { display: grid; grid-template-rows: 1.1fr 0.9fr 0.9fr; gap: 20px; }
-	.tile { position: relative; border: 1px solid var(--line); border-radius: 14px; background: var(--ink2); overflow: hidden; display: flex; flex-direction: column; transition: transform .22s ease, border-color .22s ease; }
-	a.tile:hover { transform: translateY(-4px); border-color: var(--orange); }
-	.tile .label { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 700; font-family: 'Montserrat', sans-serif; }
-	.tile .label.orange { color: var(--orange); }
-	.tile h3 { font-size: 20px; line-height: 1.12; margin: 6px 0; }
-	.tv-meta { font-size: 11.5px; color: var(--muted); letter-spacing: 0.02em; }
-
-	/* ---------- chart tile — THE signature interaction ---------- */
-	.chart-tile { padding: 18px 20px 14px; cursor: crosshair; }
-	.tile-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
-	.th-l { display: flex; flex-direction: column; gap: 4px; }
-	.th-src { font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
-	.th-r { text-align: right; display: flex; flex-direction: column; gap: 3px; }
-	.price-now { font-size: 25px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1; }
-	.price-chg { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: #46c17f; font-weight: 700; font-variant-numeric: tabular-nums; }
-
-	.chart-wrap { position: relative; flex: 1; min-height: 124px; display: flex; }
-	.chart { width: 100%; height: 100%; min-height: 124px; display: block; touch-action: none; overflow: visible; }
-	.chart .base { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
-	.chart .area { opacity: 0; transition: opacity .9s ease .35s; }
-	.chart.drawn .area { opacity: 1; }
-	.chart .line {
-		fill: none; stroke: var(--orange); stroke-width: 2.25; vector-effect: non-scaling-stroke;
-		stroke-linecap: round; stroke-linejoin: round;
-		stroke-dasharray: var(--len); stroke-dashoffset: var(--len);
-		filter: drop-shadow(0 0 6px rgba(247,147,26,.28));
-	}
-	.chart.drawn .line { transition: stroke-dashoffset 1.15s cubic-bezier(.3,.8,.25,1); stroke-dashoffset: 0; }
-	.hover-layer { opacity: 0; transition: opacity .25s ease; }
-	.hover-layer.show { opacity: 1; }
-	.chart .cross { stroke: var(--paper2); stroke-width: 1; stroke-dasharray: 2 3; opacity: .42; vector-effect: non-scaling-stroke; }
-	.chart .halo { fill: var(--orange); opacity: .16; }
-	.chart .pt { fill: var(--orange); stroke: var(--ink2); stroke-width: 2; }
-
-	/* floating tooltip that tracks the cursor on scrub */
-	.ctip {
-		position: absolute; transform: translate(10px, -130%); pointer-events: none;
-		background: rgba(8,8,10,.94); border: 1px solid var(--line); border-radius: 7px;
-		padding: 6px 9px; display: flex; flex-direction: column; gap: 1px; white-space: nowrap;
-		box-shadow: 0 12px 30px -12px rgba(0,0,0,.9); z-index: 3;
-	}
-	.ctip.flip { transform: translate(calc(-100% - 10px), -130%); }
-	.ctip-p { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-	.ctip-d { font-size: 9.5px; letter-spacing: 0.08em; font-weight: 700; color: #46c17f; font-variant-numeric: tabular-nums; }
-	.ctip-d.dn { color: #ff5a4d; }
-
-	.tf { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
-	.tf button { background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--paper2); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 4px 10px; border-radius: 999px; cursor: pointer; font-family: 'Montserrat', sans-serif; transition: color .15s, border-color .15s, background .15s; }
-	.tf button.on { background: var(--orange); color: #1a1206; border-color: var(--orange); }
-	.tf button:hover:not(.on) { border-color: var(--orange); color: var(--paper); }
-	.tf .scrub { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-	.tf .scrub i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
-	.tf .scrub.live i { background: #46c17f; animation: pulse 2.2s infinite; box-shadow: 0 0 0 0 rgba(70,193,127,.6); }
-
-	/* bmtv tile */
-	.tv-tile { justify-content: flex-end; padding: 16px 18px; isolation: isolate; }
-	.tv-tile::before { content: ''; position: absolute; inset: 0; background-image: var(--tv); background-size: cover; background-position: center 28%; transform: scale(1.03); transition: transform .5s ease; z-index: 0; }
-	.tv-tile:hover::before { transform: scale(1.08); }
-	.tv-scrim { position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, rgba(6,6,8,.98) 0%, rgba(6,6,8,.92) 22%, rgba(6,6,8,.35) 52%, rgba(6,6,8,.15) 100%); }
-	.tv-tile > * { position: relative; z-index: 2; }
-	.tv-live { position: absolute; top: 14px; left: 18px; display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 800; letter-spacing: 0.16em; color: #ff5a4d; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
-	.tv-live .dot { width: 7px; height: 7px; border-radius: 50%; background: #ff5a4d; animation: pulse2 1.8s infinite; }
-	@keyframes pulse2 { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
-	.tv-play { position: absolute; top: 38%; left: 50%; transform: translate(-50%,-50%); width: 46px; height: 46px; border-radius: 50%; background: rgba(247,147,26,.94); color: #1a1206; display: grid; place-items: center; font-size: 15px; padding-left: 3px; box-shadow: 0 10px 30px -8px rgba(0,0,0,.7); transition: transform .2s ease; }
-	.tv-tile:hover .tv-play { transform: translate(-50%,-50%) scale(1.1); }
-	.tv-body h3 { text-shadow: 0 1px 10px rgba(0,0,0,.7); }
-
-	/* print tile */
-	.print-tile { padding: 0; }
-	.print-covers { flex: 1; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 14px 18px 6px; background: radial-gradient(120% 90% at 50% 0%, #1b1b20, var(--ink2)); min-height: 0; }
-	.print-covers img { height: 96px; width: auto; border-radius: 4px; box-shadow: 0 10px 26px -10px rgba(0,0,0,.8); transition: transform .25s ease; }
-	.print-covers img:nth-child(1) { transform: rotate(-6deg); }
-	.print-covers img:nth-child(3) { transform: rotate(6deg); }
-	.print-tile:hover .print-covers img { transform: rotate(0) translateY(-3px); }
-	.print-body { padding: 14px 18px 16px; }
-
-	/* secondary headlines strip */
-	.dash-strip { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0; margin-top: 20px; border-top: 1px solid var(--line); }
-	.strip-item { padding: 22px 32px 8px 0; border-right: 1px solid var(--line); transition: padding-left .2s ease; }
-	.strip-item:first-child { padding-left: 0; }
-	.strip-item:hover { padding-left: 8px; }
-	.ri-cat { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--orange); font-weight: 700; }
-	.strip-item h4 { font-size: 18px; line-height: 1.18; margin: 7px 0 8px; }
-	.ri-by { font-size: 11.5px; color: var(--muted); }
-	.scroll-cue { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 8px 0 32px; }
-	.scroll-cue span { font-size: 9.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); font-weight: 700; writing-mode: vertical-rl; }
-	.scroll-cue i { width: 1px; height: 40px; background: linear-gradient(var(--orange), transparent); animation: cue 1.8s ease-in-out infinite; }
-	@keyframes cue { 0%,100% { transform: scaleY(.4); opacity: .4; transform-origin: top; } 50% { transform: scaleY(1); opacity: 1; transform-origin: top; } }
-
-	/* ---------- scroll-reveal ---------- */
-	:global([data-reveal]) { opacity: 0; transform: translateY(22px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
-	:global([data-reveal].in) { opacity: 1; transform: none; }
-	@media (prefers-reduced-motion: reduce) {
-		:global([data-reveal]) { opacity: 1; transform: none; transition: none; }
-		.lead::before, .scroll-cue i, .tape .dot, .tv-live .dot, .seg-live, .tf .scrub.live i { animation: none; }
-		.chart .line { stroke-dashoffset: 0 !important; transition: none !important; }
-		.chart .area { opacity: 1 !important; transition: none !important; }
-		.hover-layer { transition: none; }
-	}
-
-	/* ---------- RIVER ---------- */
-	.river { max-width: 1240px; margin: 0 auto; padding: 72px 40px 80px; }
-	.shead { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 1px solid var(--paper); padding-bottom: 14px; margin-bottom: 34px; }
-	.shead-l { display: flex; align-items: baseline; gap: 16px; }
-	.snum { font-family: 'Montserrat', sans-serif; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; color: var(--orange); font-variant-numeric: tabular-nums; }
-	.shead h2 { font-size: 34px; letter-spacing: -0.015em; }
-	.more { font-size: 11.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--orange); font-family: 'Montserrat', sans-serif; transition: opacity .2s; }
-	.more:hover { opacity: .68; }
-	.rgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
-	.story { position: relative; padding: 2px 28px 0; border-right: 1px solid var(--line); transition: transform .22s ease; }
-	.story::before { content: ''; position: absolute; top: 0; left: 28px; width: 0; height: 2px; background: var(--orange); transition: width .3s ease; }
-	.story:first-child { padding-left: 0; }
-	.story:first-child::before { left: 0; }
-	.story:last-child { border-right: none; padding-right: 0; }
-	.story:hover { transform: translateY(-3px); }
-	.story:hover::before { width: 26px; }
-	.s-idx { display: block; font-family: 'Montserrat', sans-serif; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; color: var(--muted); font-variant-numeric: tabular-nums; margin-bottom: 14px; padding-top: 14px; }
-	.story:hover .s-idx { color: var(--orange); }
-	.s-cat { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--orange); font-weight: 700; }
-	.story h3 { font-size: 21px; line-height: 1.16; margin: 10px 0 14px; letter-spacing: -0.005em; }
-	.s-by { font-size: 11.5px; color: var(--muted); letter-spacing: 0.01em; }
-
-	/* ---------- BMTV ---------- */
-	.bmtv { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: center; max-width: 1240px; margin: 0 auto; padding: 68px 40px; border-top: 1px solid var(--line); }
-	.bmtv-left h2 { font-size: clamp(30px, 3.4vw, 44px); line-height: 1.08; margin-bottom: 18px; }
-	.bmtv-left p { color: var(--paper2); font-size: 15.5px; line-height: 1.6; max-width: 46ch; margin: 0 0 26px; }
-	.bmtv-cta { display: flex; gap: 14px; }
-	.bmtv-right { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--ink2); }
-	.seg { display: flex; align-items: center; gap: 18px; padding: 20px 24px; border-bottom: 1px solid var(--line); }
-	.seg:last-child { border-bottom: none; }
-	.seg-time { font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 700; width: 128px; flex-shrink: 0; }
-	.seg-main { flex: 1; }
-	.seg-main h4 { font-size: 20px; }
-	.seg-main span { font-size: 12.5px; color: var(--paper2); }
-	.seg-live { color: var(--orange); font-size: 11px; animation: blink 1.6s ease-in-out infinite; }
-	@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
-
-	/* ---------- EVENT ---------- */
-	.event { background-size: cover; background-position: center; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-	.event-inner { max-width: 1240px; margin: 0 auto; padding: 84px 40px; }
-	.event-inner h2 { font-size: clamp(32px, 4vw, 52px); line-height: 1.05; max-width: 20ch; margin-bottom: 20px; }
-	.event-meta { font-size: 15px; color: var(--paper2); margin-bottom: 28px; letter-spacing: 0.02em; }
-	.event-meta b { color: var(--paper); }
-	.event-stats { display: flex; gap: 46px; margin-bottom: 34px; flex-wrap: wrap; }
-	.event-stats div { display: flex; flex-direction: column; gap: 4px; }
-	.event-stats b { font-family: 'EB Garamond', serif; font-size: 34px; font-weight: 600; color: var(--orange); }
-	.event-stats span { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--paper2); }
-
-	/* ---------- PRINT / STORE ---------- */
-	.print { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 56px; align-items: center; max-width: 1240px; margin: 0 auto; padding: 72px 40px; }
-	.print-copy h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.06; margin-bottom: 18px; }
-	.print-copy p { color: var(--paper2); font-size: 15.5px; line-height: 1.6; margin: 0 0 24px; max-width: 42ch; }
-	.print-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
-	.pcard { background: var(--ink2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; transition: transform .2s ease, border-color .2s ease; }
-	.pcard:hover { transform: translateY(-5px); border-color: var(--orange); }
-	.pcard-img { height: 200px; background: #0f0f12; background-size: contain; background-repeat: no-repeat; background-position: center; padding: 14px; }
-	.pcard-body { padding: 14px 16px 18px; }
-	.pcard-body h4 { font-size: 17px; line-height: 1.2; margin-bottom: 5px; }
-	.pcard-body span { font-size: 11px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
-	.pprice { margin-top: 8px; font-size: 14px; font-weight: 800; color: var(--orange); font-variant-numeric: tabular-nums; }
-
-	/* ---------- NEWSLETTER ---------- */
-	.news { border-top: 1px solid var(--line); background: var(--ink2); }
-	.news-inner { max-width: 760px; margin: 0 auto; padding: 72px 40px; text-align: center; }
-	.news-inner .kicker { margin-left: auto; margin-right: auto; }
-	.news-inner h2 { font-size: clamp(30px, 3.6vw, 46px); margin-bottom: 12px; }
-	.news-inner p { color: var(--paper2); font-size: 16px; margin: 0 auto 28px; max-width: 44ch; }
-	.news-form { display: flex; gap: 10px; max-width: 480px; margin: 0 auto; }
-	.news-form input { flex: 1; background: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 15px 22px; color: var(--paper); font-size: 15px; font-family: inherit; outline: none; }
-	.news-form input:focus { border-color: var(--orange); }
-	.subbed { color: var(--orange); font-size: 17px; font-family: 'EB Garamond', serif; }
-	.news-note { font-size: 11.5px; color: var(--muted); margin-top: 16px; letter-spacing: 0.04em; }
-
-	/* ---------- shared buttons ---------- */
-	.primary { display: inline-block; background: var(--orange); color: #1a1206; border: none; border-radius: 999px; padding: 15px 30px; font-weight: 800; font-size: 14px; font-family: 'Montserrat', sans-serif; cursor: pointer; box-shadow: 0 16px 40px -16px rgba(247,147,26,.7); transition: background .2s ease, transform .15s ease; }
-	.primary:hover { background: var(--orange2); transform: translateY(-2px); }
-	.ghost { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 14px 28px; font-weight: 700; font-size: 13.5px; font-family: 'Montserrat', sans-serif; color: var(--paper); transition: border-color .2s ease, color .2s ease; }
-	.ghost:hover { border-color: var(--orange); color: var(--orange); }
-
-	/* ---------- FOOTER ---------- */
-	.foot { border-top: 1px solid var(--line); padding: 54px 40px 34px; max-width: 1240px; margin: 0 auto; }
-	.foot-top { display: grid; grid-template-columns: 1fr 2fr; gap: 40px; padding-bottom: 36px; border-bottom: 1px solid var(--line); }
-	.foot-logo { height: 24px; width: auto; opacity: .9; align-self: start; }
-	.foot-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; }
-	.fc { display: flex; flex-direction: column; gap: 10px; }
-	.fc-h { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--orange); font-weight: 700; margin-bottom: 2px; }
-	.fc a { font-size: 13px; color: var(--paper2); transition: color .2s; }
-	.fc a:hover { color: var(--paper); }
-	.foot-bottom { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; padding-top: 22px; font-size: 11.5px; color: var(--muted); }
-	.fmono { color: var(--muted); }
-
-	/* ---------- RESPONSIVE ---------- */
-	@media (max-width: 1040px) {
-		.tape .tk:nth-child(n+5) { display: none; }
-		.dash-grid { grid-template-columns: 1fr; }
-		.rail { grid-template-rows: none; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
-		.chart-tile { grid-column: 1 / -1; }
-	}
-	@media (max-width: 920px) {
-		.nav-top { padding: 11px 22px; }
-		.burger { display: block; }
-		.tape .tk:nth-child(n+4) { display: none; }
-		.bmtv, .print, .foot-top { grid-template-columns: 1fr; gap: 32px; }
-		.rgrid { grid-template-columns: 1fr 1fr; gap: 24px 0; }
-		.story { border-right: none; padding: 0 0 20px; border-bottom: 1px solid var(--line); }
-		.story:nth-child(odd) { padding-right: 20px; }
-		.story:nth-child(even) { padding-left: 20px; border-left: 1px solid var(--line); }
-		.print-grid { grid-template-columns: 1fr 1fr; }
-		.foot-cols { grid-template-columns: 1fr 1fr; }
-		.event-stats { gap: 28px; }
-		.dash { padding: 70px 22px 24px; }
-		.dash-strip { grid-template-columns: 1fr; }
-		.strip-item { border-right: none; border-bottom: 1px solid var(--line); padding: 18px 0; }
-		.scroll-cue { display: none; }
-	}
-	@media (max-width: 560px) {
-		.tape { display: none; }
+	@media (max-width: 760px) {
+		.bm { --gut: 18px; }
+		.util { gap: 12px; padding-top: 10px; padding-bottom: 10px; }
+		.util-tape, .hide-s { display: none; }
+		.show-s { display: inline; }
+		.util-r { gap: 4px; }
+		.search-pill span { display: none; }
+		.mast { grid-template-columns: 1fr; padding: 26px var(--gut) 20px; }
+		.mast-flank { display: none; }
+		.mast-logo :global(svg) { width: min(86vw, 420px); }
+		.secnav-in { justify-content: flex-start; mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
+		.front { padding-top: 22px; row-gap: 32px; }
+		.lead { grid-template-columns: 1fr; row-gap: 20px; }
+		.lead-fig { grid-column: 1; grid-row: 1; }
+		.lead-text { grid-row: 2; }
+		.lead-rel { grid-row: 3; }
+		.lead-img { aspect-ratio: 4 / 3; }
+		.lead-h { font-size: clamp(34px, 9.4vw, 46px); }
+		.lead-dek { font-size: 17px; }
 		.rail { grid-template-columns: 1fr; }
-		.rgrid, .print-grid, .foot-cols { grid-template-columns: 1fr; }
-		.story:nth-child(even) { padding-left: 0; border-left: none; }
-		.news-form { flex-direction: column; }
-		.lead-inner { padding: 28px 24px 26px; }
+		.tops { grid-template-columns: 1fr; }
+		.tops { row-gap: 0; }
+		.top, .top:nth-child(3) { padding: 16px 0; border-left: none; border-bottom: 1px solid var(--line); }
+		.top-dek { display: none; }
+		.ri a, .ri a.has-img { grid-template-columns: 1fr; gap: 6px; padding: 18px 0; }
+		.ri a.has-img { grid-template-columns: 1fr 88px; }
+		.ri a.has-img .ri-time { grid-column: 1 / -1; }
+		.ri-time { font-size: 11px; }
+		.ri-dek { display: none; }
+		.side-in { grid-template-columns: 1fr; }
+		.tv { padding: 56px 0; }
+		.pl-play { width: 56px; height: 56px; margin: -28px 0 0 -28px; top: 36%; }
+		.pl-bot .eyebrow { display: none; }
+		.player { aspect-ratio: 1 / 1; }
+		.v-grid { grid-template-columns: 1fr; }
+		.voice, .voice:first-child { padding: 26px 0; border-left: none; border-bottom: 1px solid var(--line); }
+		.fronts { grid-template-columns: 1fr; }
+		.fr, .fr:nth-child(3) { padding: 0; border-left: none; }
+		.ev-row { grid-template-columns: 1fr; gap: 24px; }
+		.ev-count { gap: 14px; }
+		.ev-count b { font-size: 30px; }
+		.ar-head { grid-template-columns: 1fr; gap: 20px; }
+		.foot-cols { grid-template-columns: 1fr 1fr; }
+		.bar-px { display: none; }
+		.nl-form { flex-direction: column; border-radius: 14px; }
+		.nl-form input { padding: 12px; }
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.bm *, .bm *::before, .bm *::after { animation: none !important; }
+		.bm.js :global([data-reveal]) { opacity: 1; transform: none; transition: none; }
+		.mast-logo, .ar-row, .ar-row.rev { transform: none; opacity: 1; }
+		.u { transition: none; }
 	}
 </style>
