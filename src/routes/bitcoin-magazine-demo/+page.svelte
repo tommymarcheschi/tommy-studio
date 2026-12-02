@@ -8,6 +8,8 @@
 	   BMAG/Supabase backend later.
 	   ============================================================ */
 
+	import { onMount } from 'svelte';
+
 	type Story = {
 		cat: string;
 		title: string;
@@ -17,10 +19,14 @@
 		img?: string;
 	};
 
-	// scrolled-past-hero → solid navbar (same mechanism as store demo)
+	// landing dashboard → newspaper nav on scroll.
+	// `lifted` crosses the threshold where the dashboard yields to the slim nav.
 	let scrolled = $state(false);
+	let lifted = $state(false);
 	function onScroll() {
-		scrolled = (typeof window !== 'undefined' ? window.scrollY : 0) > 120;
+		const y = typeof window !== 'undefined' ? window.scrollY : 0;
+		scrolled = y > 40;
+		lifted = y > 260;
 	}
 	let query = $state('');
 	let mobileOpen = $state(false);
@@ -32,6 +38,65 @@
 		e.preventDefault();
 		if (email.trim()) subscribed = true;
 	}
+
+	// ---- signature interaction: live BTC price chart ----
+	// Deterministic 90-point walk so SSR + client match; redraws on hover scrub.
+	const chartPts = (() => {
+		const n = 90;
+		const out: number[] = [];
+		let seed = 1337;
+		const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+		let noise = 0;
+		for (let i = 0; i < n; i++) {
+			const t = i / (n - 1);
+			// rising baseline with a late-session acceleration (ease-in curve)
+			const base = 54100 + 6200 * (0.35 * t + 0.65 * t * t);
+			noise = noise * 0.72 + (rnd() - 0.5) * 520; // smooth, mean-reverting wiggle
+			out.push(Math.round(base + noise));
+		}
+		out[n - 1] = 60940;
+		return out;
+	})();
+	const chartMin = Math.min(...chartPts);
+	const chartMax = Math.max(...chartPts);
+	const W = 520;
+	const H = 150;
+	function x(i: number) { return (i / (chartPts.length - 1)) * W; }
+	function y(val: number) { return H - ((val - chartMin) / (chartMax - chartMin)) * H; }
+	const linePath = chartPts.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join(' ');
+	const areaPath = `${linePath} L${W},${H} L0,${H} Z`;
+
+	// hover scrub
+	let hoverIdx = $state<number | null>(null);
+	let chartEl = $state<SVGSVGElement | null>(null);
+	function onChartMove(e: PointerEvent) {
+		if (!chartEl) return;
+		const r = chartEl.getBoundingClientRect();
+		const px = (e.clientX - r.left) / r.width;
+		hoverIdx = Math.max(0, Math.min(chartPts.length - 1, Math.round(px * (chartPts.length - 1))));
+	}
+	const activeIdx = $derived(hoverIdx ?? chartPts.length - 1);
+	const activePrice = $derived(chartPts[activeIdx]);
+	const timeframes = ['1H', '24H', '7D', '1M', '1Y'];
+	let activeTf = $state('24H');
+
+	// ---- scroll-reveal (restrained): add .in when a [data-reveal] enters view ----
+	onMount(() => {
+		const els = Array.from(document.querySelectorAll('[data-reveal]'));
+		const io = new IntersectionObserver(
+			(entries) => {
+				for (const en of entries) {
+					if (en.isIntersecting) {
+						en.target.classList.add('in');
+						io.unobserve(en.target);
+					}
+				}
+			},
+			{ threshold: 0.12, rootMargin: '0px 0px -8% 0px' }
+		);
+		els.forEach((el) => io.observe(el));
+		return () => io.disconnect();
+	});
 
 	// ---- real stories (Bitcoin Magazine, Dec 1–2 2026) ----
 	const lead: Story = {
@@ -95,11 +160,18 @@
 		{ time: 'Weekly', title: 'The Signal', note: 'Long-form sit-downs with builders' }
 	];
 
-	// ---- store cross-sell ----
+	// ---- store cross-sell (real covers) ----
 	const shop = [
-		{ t: 'The Quantum Issue', s: 'Print · Collector’s Edition', img: '/bmag/bitcoin-magazine-logo.png' },
-		{ t: 'The Genesis Book — 3rd Anniversary', s: 'Hardcover · Signed' },
-		{ t: 'Bitcoin Magazine Books', s: 'Print · Digital · Audio' }
+		{ t: 'Issue #1 — May 2012', s: 'CGC 9.8 · The grail', price: '$12,000', img: '/bmag/products/p9.webp' },
+		{ t: 'The Genesis Book', s: 'Collector box set', price: '$199', img: '/bmag/products/p0.webp' },
+		{ t: 'El Salvador Issue', s: 'Print · Signed', price: '$49', img: '/bmag/products/p7.webp' },
+		{ t: '10th Anniversary', s: 'Illustrated edition', price: '$39', img: '/bmag/products/p8.webp' }
+	];
+	// hero rail collectibles for the dashboard print tile
+	const heroCovers = [
+		{ t: 'Censorship Resistant', img: '/bmag/products/p5.webp' },
+		{ t: 'To The Moon', img: '/bmag/products/p6.webp' },
+		{ t: 'El Salvador', img: '/bmag/products/p7.webp' }
 	];
 
 	const sections = ['News', 'Markets', 'Policy', 'Technology', 'Culture', 'Mining'];
@@ -117,30 +189,40 @@
 <svelte:window on:scroll={onScroll} />
 
 <div class="bm" id="top">
-	<!-- ===================== NAV ===================== -->
-	<header class="nav" class:solid={scrolled}>
-		<a class="brand" href="#top" aria-label="Bitcoin Magazine home">
-			<img src="/images/bitcoin-magazine-logo.svg" alt="Bitcoin Magazine" />
-		</a>
+	<!-- ===================== TERMINAL BAR (always pinned) ===================== -->
+	<header class="nav" class:solid={scrolled} class:full={lifted}>
+		<div class="nav-top">
+			<a class="brand" href="#top" aria-label="Bitcoin Magazine home">
+				<img src="/images/bitcoin-magazine-logo.svg" alt="Bitcoin Magazine" />
+			</a>
 
+			<!-- live tape sits inside the bar; it's the constant, the heartbeat -->
+			<div class="tape" aria-hidden="true">
+				<span class="dot"></span>
+				<span class="tk"><i>BTC</i> <b>${activePrice.toLocaleString()}</b> <em class="up">▲ 3.1%</em></span>
+				<span class="tk"><i>MCAP</i> <b>$1.21T</b></span>
+				<span class="tk"><i>24H VOL</i> <b>$38.2B</b></span>
+				<span class="tk"><i>HASH</i> <b>742 EH/s</b></span>
+				<span class="tk"><i>F&amp;G</i> <b>64</b> <em>Greed</em></span>
+			</div>
+
+			<div class="navright">
+				<a class="sub-btn" href="#newsletter">Subscribe</a>
+				<button class="burger" aria-label="Menu" onclick={() => (mobileOpen = !mobileOpen)}>☰</button>
+			</div>
+		</div>
+
+		<!-- the newspaper section nav reveals only after you commit to scrolling -->
 		<nav class="links" aria-label="Sections">
 			{#each sections as s}
 				<a href="#river">{s}</a>
 			{/each}
-		</nav>
-
-		<div class="navright">
+			<span class="links-spacer"></span>
 			<div class="search">
 				<span class="sicon">⌕</span>
-				<input placeholder="Search" bind:value={query} />
+				<input placeholder="Search Bitcoin Magazine" bind:value={query} />
 			</div>
-			<a class="sub-btn" href="#newsletter">Subscribe</a>
-			<button
-				class="burger"
-				aria-label="Menu"
-				onclick={() => (mobileOpen = !mobileOpen)}>☰</button
-			>
-		</div>
+		</nav>
 	</header>
 
 	{#if mobileOpen}
@@ -152,48 +234,99 @@
 		</div>
 	{/if}
 
-	<!-- ===================== MASTHEAD / HERO ===================== -->
-	<section class="hero">
-		<div class="masthead" class:hide={scrolled}>
-			<img class="mlogo" src="/images/bitcoin-magazine-logo.svg" alt="Bitcoin Magazine" />
-			<div class="mtag">News · Markets · Policy · Culture — since 2012</div>
-		</div>
-
-		<!-- ticker -->
-		<div class="ticker">
-			<div class="tk"><span class="tl">BTC</span> <b>$60,940</b> <span class="up">▲ 3.1%</span></div>
-			<div class="tk"><span class="tl">24h Vol</span> <b>$38.2B</b></div>
-			<div class="tk"><span class="tl">Market Cap</span> <b>$1.21T</b></div>
-			<div class="tk"><span class="tl">Fear &amp; Greed</span> <b>64</b> <span class="muted">Greed</span></div>
-			<div class="tk"><span class="tl">Hash Rate</span> <b>742 EH/s</b></div>
-		</div>
-
-		<!-- lead story -->
-		<div class="lead">
-			<a class="lead-media" href="#river" style="background-image:url({lead.img})" aria-label={lead.title}>
-				<span class="lead-cat">{lead.cat}</span>
-			</a>
-			<div class="lead-body">
-				<div class="kicker">The Lead</div>
-				<h1>{lead.title}</h1>
-				<p class="dek">{lead.dek}</p>
-				<div class="byline"><b>{lead.author}</b> · {lead.time}</div>
-
-				<div class="lead-rail">
-					{#each secondary as s}
-						<a class="rail-item" href="#river">
-							<span class="ri-cat">{s.cat}</span>
-							<h3>{s.title}</h3>
-							<span class="ri-by">{s.author} · {s.time}</span>
-						</a>
-					{/each}
+	<!-- ===================== LANDING DASHBOARD ===================== -->
+	<section class="dash">
+		<div class="dash-grid">
+			<!-- LEFT: cinematic lead -->
+			<a class="lead" href="#river" style="--bg:url({lead.img})">
+				<div class="lead-scrim"></div>
+				<div class="lead-inner">
+					<div class="kicker">The Lead · {lead.time}</div>
+					<h1>{lead.title}</h1>
+					<p class="dek">{lead.dek}</p>
+					<div class="byline"><b>{lead.author}</b> · Markets</div>
 				</div>
+			</a>
+
+			<!-- RIGHT: the dashboard stack -->
+			<div class="rail">
+				<!-- signature interaction: live BTC chart -->
+				<div class="tile chart-tile">
+					<div class="tile-head">
+						<span class="label">BTC / USD</span>
+						<span class="price-now">${activePrice.toLocaleString()}</span>
+					</div>
+					<!-- svelte-ignore a11y_no_static_element_interactions -->
+					<svg
+						class="chart"
+						bind:this={chartEl}
+						viewBox="0 0 {W} {H}"
+						preserveAspectRatio="none"
+						onpointermove={onChartMove}
+						onpointerleave={() => (hoverIdx = null)}
+					>
+						<defs>
+							<linearGradient id="ga" x1="0" y1="0" x2="0" y2="1">
+								<stop offset="0%" stop-color="var(--orange)" stop-opacity="0.34" />
+								<stop offset="100%" stop-color="var(--orange)" stop-opacity="0" />
+							</linearGradient>
+						</defs>
+						<path class="area" d={areaPath} fill="url(#ga)" />
+						<path class="line" d={linePath} />
+						<line class="cross" x1={x(activeIdx)} y1="0" x2={x(activeIdx)} y2={H} />
+						<circle class="pt" cx={x(activeIdx)} cy={y(activePrice)} r="3.5" />
+					</svg>
+					<div class="tf">
+						{#each timeframes as t}
+							<button class:on={activeTf === t} onclick={() => (activeTf = t)}>{t}</button>
+						{/each}
+						<span class="scrub">{hoverIdx === null ? 'Live' : 'Scrubbing'}</span>
+					</div>
+				</div>
+
+				<!-- BMTV live tile -->
+				<a class="tile tv-tile" href="#bmtv" style="--tv:url(/b27/b25-ross.webp)">
+					<div class="tv-scrim"></div>
+					<div class="tv-live"><span class="dot"></span> ON AIR</div>
+					<div class="tv-play" aria-hidden="true">▶</div>
+					<div class="tv-body">
+						<span class="label orange">Bitcoin Magazine TV</span>
+						<h3>The Open — markets &amp; macro</h3>
+						<span class="tv-meta">Weekdays · 9:30 AM ET</span>
+					</div>
+				</a>
+
+				<!-- print / collectibles tile -->
+				<a class="tile print-tile" href="#print">
+					<div class="print-covers">
+						{#each heroCovers as c}
+							<img src={c.img} alt={c.t} loading="lazy" />
+						{/each}
+					</div>
+					<div class="print-body">
+						<span class="label">The Collection</span>
+						<h3>Own the print issues</h3>
+						<span class="tv-meta">Since 2012 · Shop →</span>
+					</div>
+				</a>
 			</div>
+		</div>
+
+		<!-- secondary headlines strip, grounds the dashboard as a real homepage -->
+		<div class="dash-strip">
+			{#each secondary as s}
+				<a class="strip-item" href="#river">
+					<span class="ri-cat">{s.cat}</span>
+					<h4>{s.title}</h4>
+					<span class="ri-by">{s.author} · {s.time}</span>
+				</a>
+			{/each}
+			<div class="scroll-cue"><span>Scroll</span><i></i></div>
 		</div>
 	</section>
 
 	<!-- ===================== LATEST RIVER ===================== -->
-	<section class="river" id="river">
+	<section class="river" id="river" data-reveal>
 		<div class="shead">
 			<h2>Latest</h2>
 			<a class="more" href="#river">All stories →</a>
@@ -210,7 +343,7 @@
 	</section>
 
 	<!-- ===================== BMTV (a vertical) ===================== -->
-	<section class="bmtv">
+	<section class="bmtv" id="bmtv" data-reveal>
 		<div class="bmtv-left">
 			<div class="kicker orange">Bitcoin Magazine TV</div>
 			<h2>Live, Bitcoin-native coverage.<br /><em>Every weekday.</em></h2>
@@ -256,7 +389,7 @@
 	</section>
 
 	<!-- ===================== PRINT / STORE ===================== -->
-	<section class="print">
+	<section class="print" id="print" data-reveal>
 		<div class="print-copy">
 			<div class="kicker">It all started with a magazine</div>
 			<h2>Print Bitcoin, not money.</h2>
@@ -269,12 +402,11 @@
 		<div class="print-grid">
 			{#each shop as item}
 				<a class="pcard" href="/bitcoin-magazine-store-demo">
-					<div class="pcard-img" class:has={item.img} style={item.img ? `background-image:url(${item.img})` : ''}>
-						{#if !item.img}<span class="pmono">▦</span>{/if}
-					</div>
+					<div class="pcard-img has" style={`background-image:url(${item.img})`}></div>
 					<div class="pcard-body">
 						<h4>{item.t}</h4>
 						<span>{item.s}</span>
+						<div class="pprice">{item.price}</div>
 					</div>
 				</a>
 			{/each}
@@ -357,70 +489,129 @@
 	}
 	.kicker.orange { color: var(--orange); }
 
-	/* ---------- NAV ---------- */
+	/* ---------- TERMINAL BAR / NAV ---------- */
 	.nav {
 		position: fixed; top: 0; left: 0; right: 0; z-index: 50;
-		display: flex; align-items: center; gap: 28px;
-		padding: 22px 40px; background: transparent;
-		border-bottom: 1px solid transparent;
-		transition: background .3s ease, border-color .3s ease, padding .3s ease, box-shadow .3s ease;
+		background: rgba(10,10,12,.86); backdrop-filter: blur(14px) saturate(140%);
+		border-bottom: 1px solid var(--line);
+		transition: background .35s ease, box-shadow .35s ease;
 	}
-	.nav.solid {
-		background: rgba(10,10,12,.92); backdrop-filter: blur(12px);
-		border-bottom: 1px solid var(--line); padding: 13px 40px;
-		box-shadow: 0 10px 30px -18px rgba(0,0,0,.9);
-	}
-	.brand { flex-shrink: 0; opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity .3s ease, transform .3s ease; }
-	.nav.solid .brand { opacity: 1; transform: none; pointer-events: auto; }
-	.brand img { height: 20px; width: auto; display: block; }
-	.links { display: flex; gap: 22px; margin-left: auto; opacity: 0; transition: opacity .3s ease; }
-	.nav.solid .links { opacity: 1; }
-	.links a { font-size: 12.5px; font-weight: 600; letter-spacing: 0.04em; color: var(--paper2); text-transform: uppercase; transition: color .2s; }
-	.links a:hover { color: var(--orange); }
-	.navright { display: flex; align-items: center; gap: 14px; margin-left: 8px; }
-	.search { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; opacity: 0; transition: opacity .3s ease; }
-	.nav.solid .search { opacity: 1; }
-	.search .sicon { color: var(--muted); font-size: 14px; }
-	.search input { background: transparent; border: none; outline: none; color: var(--paper); font-size: 12.5px; width: 92px; font-family: inherit; }
-	.sub-btn { background: var(--orange); color: #1a1206; border-radius: 999px; padding: 8px 18px; font-size: 12.5px; font-weight: 800; letter-spacing: .02em; opacity: 0; transition: opacity .3s ease, background .2s; }
-	.nav.solid .sub-btn { opacity: 1; }
+	.nav.solid { background: rgba(10,10,12,.96); box-shadow: 0 14px 34px -22px rgba(0,0,0,.95); }
+	.nav-top { display: flex; align-items: center; gap: 24px; padding: 12px 40px; }
+	.brand { flex-shrink: 0; display: flex; align-items: center; }
+	.brand img { height: 19px; width: auto; display: block; }
+
+	/* live tape — the constant heartbeat in the bar */
+	.tape { display: flex; align-items: center; gap: 0; margin: 0 auto 0 4px; overflow: hidden; flex: 1; -webkit-mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(90deg, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+	.tape .dot { width: 7px; height: 7px; border-radius: 50%; background: #46c17f; margin-right: 16px; flex-shrink: 0; box-shadow: 0 0 0 0 rgba(70,193,127,.6); animation: pulse 2.2s infinite; }
+	@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(70,193,127,.55); } 70% { box-shadow: 0 0 0 7px rgba(70,193,127,0); } 100% { box-shadow: 0 0 0 0 rgba(70,193,127,0); } }
+	.tape .tk { display: inline-flex; align-items: baseline; gap: 7px; padding: 0 20px; border-left: 1px solid var(--line); font-size: 12.5px; white-space: nowrap; }
+	.tape .tk:first-of-type { border-left: none; }
+	.tape .tk i { font-style: normal; font-size: 9.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+	.tape .tk b { font-weight: 800; font-variant-numeric: tabular-nums; }
+	.tape .tk em { font-style: normal; color: var(--muted); font-size: 11px; }
+	.tape .tk em.up { color: #46c17f; font-weight: 700; }
+
+	.navright { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+	.sub-btn { background: var(--orange); color: #1a1206; border-radius: 999px; padding: 8px 18px; font-size: 12.5px; font-weight: 800; letter-spacing: .02em; transition: background .2s; }
 	.sub-btn:hover { background: var(--orange2); }
 	.burger { display: none; background: none; border: none; color: var(--paper); font-size: 20px; cursor: pointer; }
 
-	.mobile { position: fixed; top: 54px; left: 0; right: 0; z-index: 49; background: rgba(10,10,12,.98); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 40px 22px; gap: 14px; }
+	/* newspaper section nav — collapses to 0 height until lifted */
+	.links { display: flex; align-items: center; gap: 22px; padding: 0 40px; max-height: 0; opacity: 0; overflow: hidden; border-top: 1px solid transparent; transition: max-height .4s ease, opacity .3s ease, padding .4s ease, border-color .4s ease; }
+	.nav.full .links { max-height: 54px; opacity: 1; padding: 11px 40px; border-top: 1px solid var(--line); }
+	.links a { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: var(--paper2); text-transform: uppercase; transition: color .2s; }
+	.links a:hover { color: var(--orange); }
+	.links-spacer { flex: 1; }
+	.search { display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; }
+	.search .sicon { color: var(--muted); font-size: 14px; }
+	.search input { background: transparent; border: none; outline: none; color: var(--paper); font-size: 12.5px; width: 170px; font-family: inherit; }
+
+	.mobile { position: fixed; top: 48px; left: 0; right: 0; z-index: 49; background: rgba(10,10,12,.98); border-bottom: 1px solid var(--line); display: flex; flex-direction: column; padding: 14px 40px 22px; gap: 14px; }
 	.mobile a { font-size: 15px; font-weight: 600; color: var(--paper2); text-transform: uppercase; letter-spacing: .04em; }
 
-	/* ---------- HERO ---------- */
-	.hero { position: relative; padding: 0 40px; }
-	.masthead { position: relative; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 116px 0 40px; transition: opacity .4s ease, transform .4s ease; }
-	.masthead.hide { opacity: 0; transform: translateY(-24px); pointer-events: none; }
-	.mlogo { width: min(620px, 82vw); height: auto; display: block; }
-	.mtag { font-size: 12.5px; letter-spacing: 0.34em; text-transform: uppercase; color: var(--paper2); font-weight: 600; }
+	/* ---------- LANDING DASHBOARD ---------- */
+	.dash { max-width: 1320px; margin: 0 auto; padding: 84px 40px 30px; }
+	.dash-grid { display: grid; grid-template-columns: 1.55fr 1fr; gap: 20px; height: clamp(560px, 74vh, 760px); }
 
-	.ticker { display: flex; flex-wrap: wrap; justify-content: center; gap: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 44px; }
-	.tk { display: flex; align-items: baseline; gap: 8px; padding: 13px 26px; border-right: 1px solid var(--line); font-size: 13px; }
-	.tk:last-child { border-right: none; }
-	.tk .tl { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-	.tk b { font-weight: 800; }
-	.tk .up { color: #46c17f; font-weight: 700; font-size: 12px; }
-	.tk .muted { color: var(--muted); font-size: 11px; }
+	/* cinematic lead */
+	.lead { position: relative; display: flex; align-items: flex-end; border-radius: 14px; overflow: hidden; background: var(--ink2); min-height: 420px; isolation: isolate; }
+	.lead::before { content: ''; position: absolute; inset: 0; background-image: var(--bg); background-size: cover; background-position: center; transform: scale(1.04); transition: transform 7s ease; z-index: 0; animation: kb 22s ease-in-out infinite alternate; }
+	@keyframes kb { from { transform: scale(1.02) translate(0,0); } to { transform: scale(1.12) translate(-1.5%, -2%); } }
+	.lead:hover::before { transform: scale(1.09); }
+	.lead-scrim { position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, rgba(6,6,8,.96) 2%, rgba(6,6,8,.72) 34%, rgba(6,6,8,.12) 72%, rgba(6,6,8,.28) 100%); }
+	.lead-inner { position: relative; z-index: 2; padding: 40px 42px 38px; max-width: 760px; }
+	.lead-inner h1 { font-size: clamp(32px, 3.7vw, 56px); line-height: 1.02; margin-bottom: 16px; text-shadow: 0 2px 30px rgba(0,0,0,.5); }
+	.lead-inner .dek { font-size: 16px; line-height: 1.55; color: var(--paper2); margin: 0 0 16px; max-width: 54ch; }
+	.lead-inner .byline { font-size: 12.5px; color: var(--muted); letter-spacing: 0.02em; }
+	.lead-inner .byline b { color: var(--paper); }
+	.lead-inner .kicker { margin-bottom: 12px; color: var(--orange); }
 
-	/* lead story */
-	.lead { display: grid; grid-template-columns: 1.15fr 1fr; gap: 48px; max-width: 1240px; margin: 0 auto 36px; padding-bottom: 54px; border-bottom: 1px solid var(--line); }
-	.lead-media { position: relative; display: block; min-height: 460px; border-radius: 6px; background-size: cover; background-position: center; background-color: var(--ink2); overflow: hidden; }
-	.lead-media::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(8,8,10,.55), rgba(8,8,10,0) 55%); }
-	.lead-cat { position: absolute; top: 18px; left: 18px; z-index: 2; background: var(--orange); color: #1a1206; font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; padding: 6px 12px; border-radius: 3px; }
-	.lead-body { display: flex; flex-direction: column; }
-	.lead-body h1 { font-size: clamp(34px, 4vw, 54px); line-height: 1.04; margin-bottom: 18px; }
-	.dek { font-size: 17px; line-height: 1.55; color: var(--paper2); margin: 0 0 18px; max-width: 42ch; }
-	.byline { font-size: 12.5px; color: var(--muted); letter-spacing: 0.02em; }
-	.byline b { color: var(--paper); }
-	.lead-rail { margin-top: auto; padding-top: 26px; display: grid; gap: 2px; }
-	.rail-item { display: block; padding: 18px 0; border-top: 1px solid var(--line); transition: padding-left .2s ease; }
-	.rail-item:hover { padding-left: 8px; }
+	/* right rail of tiles */
+	.rail { display: grid; grid-template-rows: 1.1fr 0.9fr 0.9fr; gap: 20px; }
+	.tile { position: relative; border: 1px solid var(--line); border-radius: 14px; background: var(--ink2); overflow: hidden; display: flex; flex-direction: column; transition: transform .22s ease, border-color .22s ease; }
+	a.tile:hover { transform: translateY(-4px); border-color: var(--orange); }
+	.tile .label { font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 700; font-family: 'Montserrat', sans-serif; }
+	.tile .label.orange { color: var(--orange); }
+	.tile h3 { font-size: 20px; line-height: 1.12; margin: 6px 0; }
+	.tv-meta { font-size: 11.5px; color: var(--muted); letter-spacing: 0.02em; }
+
+	/* chart tile (signature interaction) */
+	.chart-tile { padding: 18px 18px 14px; cursor: crosshair; }
+	.tile-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+	.price-now { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+	.chart { width: 100%; flex: 1; min-height: 120px; display: block; touch-action: none; }
+	.chart .line { fill: none; stroke: var(--orange); stroke-width: 2; vector-effect: non-scaling-stroke; }
+	.chart .cross { stroke: var(--paper2); stroke-width: 1; stroke-dasharray: 3 3; opacity: .5; vector-effect: non-scaling-stroke; }
+	.chart .pt { fill: var(--orange); stroke: #1a1206; stroke-width: 1.5; }
+	.tf { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+	.tf button { background: rgba(255,255,255,.04); border: 1px solid var(--line); color: var(--paper2); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 4px 9px; border-radius: 999px; cursor: pointer; font-family: 'Montserrat', sans-serif; transition: all .15s; }
+	.tf button.on { background: var(--orange); color: #1a1206; border-color: var(--orange); }
+	.tf button:hover:not(.on) { border-color: var(--orange); color: var(--paper); }
+	.tf .scrub { margin-left: auto; font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+
+	/* bmtv tile */
+	.tv-tile { justify-content: flex-end; padding: 16px 18px; isolation: isolate; }
+	.tv-tile::before { content: ''; position: absolute; inset: 0; background-image: var(--tv); background-size: cover; background-position: center 28%; transform: scale(1.03); transition: transform .5s ease; z-index: 0; }
+	.tv-tile:hover::before { transform: scale(1.08); }
+	.tv-scrim { position: absolute; inset: 0; z-index: 1; background: linear-gradient(0deg, rgba(6,6,8,.98) 0%, rgba(6,6,8,.92) 22%, rgba(6,6,8,.35) 52%, rgba(6,6,8,.15) 100%); }
+	.tv-tile > * { position: relative; z-index: 2; }
+	.tv-live { position: absolute; top: 14px; left: 18px; display: flex; align-items: center; gap: 7px; font-size: 10px; font-weight: 800; letter-spacing: 0.16em; color: #ff5a4d; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+	.tv-live .dot { width: 7px; height: 7px; border-radius: 50%; background: #ff5a4d; animation: pulse2 1.8s infinite; }
+	@keyframes pulse2 { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+	.tv-play { position: absolute; top: 38%; left: 50%; transform: translate(-50%,-50%); width: 46px; height: 46px; border-radius: 50%; background: rgba(247,147,26,.94); color: #1a1206; display: grid; place-items: center; font-size: 15px; padding-left: 3px; box-shadow: 0 10px 30px -8px rgba(0,0,0,.7); transition: transform .2s ease; }
+	.tv-tile:hover .tv-play { transform: translate(-50%,-50%) scale(1.1); }
+	.tv-body h3 { text-shadow: 0 1px 10px rgba(0,0,0,.7); }
+
+	/* print tile */
+	.print-tile { padding: 0; }
+	.print-covers { flex: 1; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 14px 18px 6px; background: radial-gradient(120% 90% at 50% 0%, #1b1b20, var(--ink2)); min-height: 0; }
+	.print-covers img { height: 96px; width: auto; border-radius: 4px; box-shadow: 0 10px 26px -10px rgba(0,0,0,.8); transition: transform .25s ease; }
+	.print-covers img:nth-child(1) { transform: rotate(-6deg); }
+	.print-covers img:nth-child(3) { transform: rotate(6deg); }
+	.print-tile:hover .print-covers img { transform: rotate(0) translateY(-3px); }
+	.print-body { padding: 14px 18px 16px; }
+
+	/* secondary headlines strip */
+	.dash-strip { display: grid; grid-template-columns: 1fr 1fr auto; gap: 0; margin-top: 20px; border-top: 1px solid var(--line); }
+	.strip-item { padding: 22px 32px 8px 0; border-right: 1px solid var(--line); transition: padding-left .2s ease; }
+	.strip-item:first-child { padding-left: 0; }
+	.strip-item:hover { padding-left: 8px; }
 	.ri-cat { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--orange); font-weight: 700; }
-	.rail-item h3 { font-size: 20px; line-height: 1.2; margin: 6px 0 7px; }
+	.strip-item h4 { font-size: 18px; line-height: 1.18; margin: 7px 0 8px; }
 	.ri-by { font-size: 11.5px; color: var(--muted); }
+	.scroll-cue { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 8px 0 32px; }
+	.scroll-cue span { font-size: 9.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); font-weight: 700; writing-mode: vertical-rl; }
+	.scroll-cue i { width: 1px; height: 40px; background: linear-gradient(var(--orange), transparent); animation: cue 1.8s ease-in-out infinite; }
+	@keyframes cue { 0%,100% { transform: scaleY(.4); opacity: .4; transform-origin: top; } 50% { transform: scaleY(1); opacity: 1; transform-origin: top; } }
+
+	/* ---------- scroll-reveal ---------- */
+	:global([data-reveal]) { opacity: 0; transform: translateY(22px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .7s cubic-bezier(.2,.7,.2,1); }
+	:global([data-reveal].in) { opacity: 1; transform: none; }
+	@media (prefers-reduced-motion: reduce) {
+		:global([data-reveal]) { opacity: 1; transform: none; transition: none; }
+		.lead::before, .scroll-cue i, .tape .dot, .tv-live .dot { animation: none; }
+	}
 
 	/* ---------- RIVER ---------- */
 	.river { max-width: 1240px; margin: 0 auto; padding: 56px 40px 72px; }
@@ -466,15 +657,14 @@
 	.print { display: grid; grid-template-columns: 0.85fr 1.15fr; gap: 56px; align-items: center; max-width: 1240px; margin: 0 auto; padding: 72px 40px; }
 	.print-copy h2 { font-size: clamp(30px, 3.4vw, 46px); line-height: 1.06; margin-bottom: 18px; }
 	.print-copy p { color: var(--paper2); font-size: 15.5px; line-height: 1.6; margin: 0 0 24px; max-width: 42ch; }
-	.print-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+	.print-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
 	.pcard { background: var(--ink2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; transition: transform .2s ease, border-color .2s ease; }
 	.pcard:hover { transform: translateY(-5px); border-color: var(--orange); }
-	.pcard-img { height: 160px; display: grid; place-items: center; background: #1b1b1f; background-size: contain; background-repeat: no-repeat; background-position: center; }
-	.pcard-img.has { background-color: #0f0f12; padding: 16px; }
-	.pmono { font-size: 40px; color: var(--muted); }
+	.pcard-img { height: 200px; background: #0f0f12; background-size: contain; background-repeat: no-repeat; background-position: center; padding: 14px; }
 	.pcard-body { padding: 14px 16px 18px; }
 	.pcard-body h4 { font-size: 17px; line-height: 1.2; margin-bottom: 5px; }
-	.pcard-body span { font-size: 11.5px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+	.pcard-body span { font-size: 11px; color: var(--muted); letter-spacing: 0.04em; text-transform: uppercase; }
+	.pprice { margin-top: 8px; font-size: 14px; font-weight: 800; color: var(--orange); font-variant-numeric: tabular-nums; }
 
 	/* ---------- NEWSLETTER ---------- */
 	.news { border-top: 1px solid var(--line); background: var(--ink2); }
@@ -507,11 +697,17 @@
 	.fmono { color: var(--muted); }
 
 	/* ---------- RESPONSIVE ---------- */
+	@media (max-width: 1040px) {
+		.tape .tk:nth-child(n+5) { display: none; }
+		.dash-grid { grid-template-columns: 1fr; }
+		.rail { grid-template-rows: none; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; }
+		.chart-tile { grid-column: 1 / -1; }
+	}
 	@media (max-width: 920px) {
-		.links, .search { display: none; }
+		.nav-top { padding: 11px 22px; }
 		.burger { display: block; }
-		.lead, .bmtv, .print, .foot-top { grid-template-columns: 1fr; gap: 32px; }
-		.lead-media { min-height: 260px; }
+		.tape .tk:nth-child(n+4) { display: none; }
+		.bmtv, .print, .foot-top { grid-template-columns: 1fr; gap: 32px; }
 		.rgrid { grid-template-columns: 1fr 1fr; gap: 24px 0; }
 		.story { border-right: none; padding: 0 0 20px; border-bottom: 1px solid var(--line); }
 		.story:nth-child(odd) { padding-right: 20px; }
@@ -519,12 +715,17 @@
 		.print-grid { grid-template-columns: 1fr 1fr; }
 		.foot-cols { grid-template-columns: 1fr 1fr; }
 		.event-stats { gap: 28px; }
-		.nav, .nav.solid { padding-left: 22px; padding-right: 22px; }
-		.hero { padding: 0 22px; }
+		.dash { padding: 70px 22px 24px; }
+		.dash-strip { grid-template-columns: 1fr; }
+		.strip-item { border-right: none; border-bottom: 1px solid var(--line); padding: 18px 0; }
+		.scroll-cue { display: none; }
 	}
 	@media (max-width: 560px) {
+		.tape { display: none; }
+		.rail { grid-template-columns: 1fr; }
 		.rgrid, .print-grid, .foot-cols { grid-template-columns: 1fr; }
 		.story:nth-child(even) { padding-left: 0; border-left: none; }
 		.news-form { flex-direction: column; }
+		.lead-inner { padding: 28px 24px 26px; }
 	}
 </style>
