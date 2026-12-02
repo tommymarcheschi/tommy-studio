@@ -4,7 +4,7 @@
 	import { tick } from 'svelte';
 	import { allStories, agoLabel, navSections, type Story } from './data';
 
-	let { open = $bindable(false) }: { open?: boolean } = $props();
+	let { open = $bindable(false), onpick }: { open?: boolean; onpick?: (s: Story) => void } = $props();
 
 	const stories = allStories();
 	let q = $state('');
@@ -48,10 +48,14 @@
 		if (e.key === 'Escape') { e.preventDefault(); close(); }
 		else if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(results.length - 1, sel + 1); }
 		else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); }
-		else if (e.key === 'Enter' && results[sel]) { e.preventDefault(); go(); }
+		else if (e.key === 'Enter' && results[sel]) { e.preventDefault(); go(results[sel]); }
 		else if (e.key === 'Tab') { e.preventDefault(); } // keep focus in the dialog
 	}
-	function go() { close(); location.hash = 'latest'; }
+	function go(s: Story) {
+		close();
+		// let focus restore first, then hand off so the page can move focus to the story
+		setTimeout(() => (onpick ? onpick(s) : (location.hash = 'latest')), 0);
+	}
 
 	function mark(text: string): string {
 		const t = q.trim();
@@ -98,7 +102,7 @@
 					aria-selected={i === sel}
 					class:sel={i === sel}
 					onmouseenter={() => (sel = i)}
-					onclick={go}
+					onclick={() => go(s)}
 				>
 					<span class="sp-cat">{s.cat}</span>
 					<span class="sp-t">{@html mark(s.title)}</span>
@@ -108,7 +112,7 @@
 				<li class="sp-empty">No stories match “{q}”. Try a section like <b>Mining</b> or an author.</li>
 			{/each}
 		</ul>
-		<div class="sp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> open</span><span><kbd>/</kbd> or <kbd>⌘K</kbd> anywhere</span></div>
+		<div class="sp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> open</span><span><kbd>/</kbd> search</span><span><kbd>j</kbd><kbd>k</kbd> step through stories</span></div>
 	</div>
 {/if}
 
