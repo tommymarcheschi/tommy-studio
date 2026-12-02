@@ -9,7 +9,7 @@
 	   • ⌘K / "/" search, Paper ⇄ Ink themes, reduced-motion safe.
 	   Static mock data (src/lib/bm/data.ts) mirrors the CMS shape.
 	   ============================================================ */
-	import { onMount } from 'svelte';
+	import { onMount, tick, flushSync } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
 	import BmLogo from '$lib/bm/BmLogo.svelte';
@@ -18,8 +18,10 @@
 	import SearchPalette from '$lib/bm/SearchPalette.svelte';
 	import {
 		NOW_LABEL, TIP_HEIGHT, agoLabel, lead, leadRelated, topStories, mostRead, river,
-		riverFilters, opinion, fronts, markets, shows, covers, navSections
+		riverFilters, opinion, fronts, markets, shows, covers, navSections, incoming, type Story
 	} from '$lib/bm/data';
+
+	let reduced = false;
 
 	// ---------- live state shared across modules ----------
 	let price = $state(60940);
@@ -30,10 +32,28 @@
 
 	// ---------- theme (Ink default, Paper optional, remembered) ----------
 	let theme = $state<'ink' | 'paper'>('ink');
-	function toggleTheme() {
+	function applyTheme() {
 		theme = theme === 'ink' ? 'paper' : 'ink';
 		document.documentElement.dataset.bmTheme = theme;
 		try { localStorage.setItem('bm-theme', theme); } catch { /* private mode */ }
+	}
+	// the new theme spills out of the toggle as a circle (View Transitions);
+	// browsers without it (or reduced motion) just swap.
+	function toggleTheme(e: MouseEvent) {
+		const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> } };
+		if (!doc.startViewTransition || reduced) return applyTheme();
+		const x = e.clientX || innerWidth - 60, y = e.clientY || 24;
+		const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+		const html = document.documentElement;
+		html.classList.add('bm-vt');
+		const vt = doc.startViewTransition(() => flushSync(applyTheme));
+		vt.ready.then(() => {
+			html.animate(
+				{ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+				{ duration: 750, easing: 'cubic-bezier(.7,0,.2,1)', pseudoElement: '::view-transition-new(root)' }
+			);
+		}).catch(() => {});
+		vt.finished.finally(() => html.classList.remove('bm-vt'));
 	}
 
 	// ---------- search ----------
@@ -44,14 +64,93 @@
 		if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
 			e.preventDefault();
 			searchOpen = true;
+			return;
+		}
+		// j / k — step through the Latest river like an inbox
+		if (!typing && !searchOpen && !e.metaKey && !e.ctrlKey && !e.altKey && (e.key === 'j' || e.key === 'k')) {
+			const items = Array.from(document.querySelectorAll<HTMLAnchorElement>('.ri > a'));
+			if (!items.length) return;
+			const cur = items.indexOf(document.activeElement as HTMLAnchorElement);
+			const next = cur < 0 ? 0 : Math.max(0, Math.min(items.length - 1, cur + (e.key === 'j' ? 1 : -1)));
+			e.preventDefault();
+			items[next].focus({ preventScroll: true });
+			items[next].scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
 		}
 	}
 
 	// ---------- river filter ----------
-	let filter = $state<(typeof riverFilters)[number]>('All');
+	type Filter = (typeof riverFilters)[number];
+	let filter = $state<Filter>('All');
 	let expanded = $state(false);
-	const filtered = $derived(filter === 'All' ? river : river.filter((s) => s.cat === filter));
+	let stream = $state<Story[]>(river.slice());
+	let queued = $state<Story[]>([]); // arrived but not yet shown — reader decides
+	let flashId = $state<string | null>(null);
+	const filtered = $derived(filter === 'All' ? stream : stream.filter((s) => s.cat === filter));
 	const visible = $derived(expanded ? filtered : filtered.slice(0, 7));
+	const isFilter = (s: string): s is Filter => (riverFilters as readonly string[]).includes(s);
+
+	function showQueued() {
+		stream = [...queued, ...stream];
+		flashId = queued[0]?.id ?? null;
+		queued = [];
+		if (filter !== 'All' && !stream.slice(0, 1).some((s) => s.cat === filter)) filter = 'All';
+		document.getElementById('latest')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+		setTimeout(() => (flashId = null), 2200);
+	}
+
+	// section nav → real behaviour: filter the river, or jump to the vertical
+	const anchorFor = (s: string) =>
+		s === 'Opinion' ? '#opinion' : s === 'BMTV' ? '#bmtv' : s === 'Print' ? '#print' : '#latest';
+	function goSection(e: MouseEvent, s: string) {
+		const f = s === 'News' ? 'All' : s;
+		if (!isFilter(f)) return; // plain anchor jump
+		e.preventDefault();
+		filter = f;
+		expanded = false;
+		document.getElementById('latest')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+		history.replaceState(null, '', '#latest');
+	}
+
+	// search pick → land on the story itself and flash it
+	async function pick(st: Story) {
+		const inRiver = stream.find((r) => r.title === st.title);
+		if (inRiver) {
+			filter = 'All';
+			expanded = stream.indexOf(inRiver) >= 7;
+			await tick();
+			const el = document.getElementById(`story-${inRiver.id}`);
+			el?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+			el?.querySelector('a')?.focus({ preventScroll: true });
+			flashId = inRiver.id;
+			setTimeout(() => (flashId = null), 2200);
+		} else if (st.id === 'lead') {
+			document.querySelector('.lead')?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
+		} else {
+			filter = isFilter(st.cat) ? st.cat : 'All';
+			document.getElementById('latest')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
+		}
+	}
+
+	// unread count in the tab title, like an inbox
+	let baseTitle = $state('');
+	$effect(() => {
+		if (!baseTitle) return;
+		document.title = queued.length ? `(${queued.length}) ${baseTitle}` : baseTitle;
+	});
+
+	// lazy images fade in once decoded (never hidden without JS)
+	function fadeIn(img: HTMLImageElement) {
+		const done = () => img.classList.add('loaded');
+		if (img.complete) done();
+		else { img.addEventListener('load', done, { once: true }); img.addEventListener('error', done, { once: true }); }
+	}
+
+	// scroll-spy: which part of the paper are we reading?
+	let spy = $state<'front' | 'latest' | 'bmtv' | 'opinion' | 'print'>('front');
+	const activeNav = $derived(
+		spy === 'bmtv' ? 'BMTV' : spy === 'opinion' ? 'Opinion' : spy === 'print' ? 'Print'
+			: spy === 'latest' && filter !== 'All' ? filter : 'News'
+	);
 
 	// ---------- newsletter ----------
 	let email = $state('');
@@ -78,11 +177,24 @@
 		const stored = document.documentElement.dataset.bmTheme;
 		if (stored === 'paper' || stored === 'ink') theme = stored;
 
-		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		let raf = 0;
+		let lastY = scrollY, vel = 0, velRaf = 0;
+		// scroll velocity → a little skew on the cover rows; decays to rest
+		const decay = () => {
+			vel *= 0.88;
+			archiveEl?.style.setProperty('--vel', vel.toFixed(3));
+			velRaf = Math.abs(vel) > 0.01 ? requestAnimationFrame(decay) : 0;
+			if (!velRaf) archiveEl?.style.setProperty('--vel', '0');
+		};
 		const update = () => {
 			raf = 0;
 			const y = scrollY;
+			if (!reduced) {
+				vel = Math.max(-1, Math.min(1, vel * 0.6 + ((y - lastY) / 60) * 0.4));
+				if (!velRaf) velRaf = requestAnimationFrame(decay);
+			}
+			lastY = y;
 			root?.style.setProperty('--sy', String(Math.min(1, y / 320)));
 			if (navEl) barShow = navEl.getBoundingClientRect().bottom < 0;
 			if (archiveEl && !reduced) {
@@ -114,12 +226,26 @@
 		cd();
 		const civ = setInterval(cd, 1000);
 
+		// scroll-spy over the paper's main parts
+		const spyIo = new IntersectionObserver(
+			(es) => es.forEach((en) => { if (en.isIntersecting) spy = (en.target as HTMLElement).dataset.spy as typeof spy; }),
+			{ rootMargin: '-40% 0px -55% 0px' }
+		);
+		document.querySelectorAll('[data-spy]').forEach((el) => spyIo.observe(el));
+
+		// a story "files" while you read — queued, never shoved into the list
+		baseTitle = document.title;
+		const arrive = setTimeout(() => (queued = [...incoming]), 32000);
+
 		return () => {
 			removeEventListener('scroll', onScroll);
 			removeEventListener('resize', onScroll);
 			cancelAnimationFrame(raf);
 			io.disconnect();
+			spyIo.disconnect();
 			clearInterval(civ);
+			clearTimeout(arrive);
+			cancelAnimationFrame(velRaf);
 		};
 	});
 
@@ -144,14 +270,14 @@
 
 <div class="bm" class:js bind:this={root}>
 	<a class="skip" href="#main">Skip to content</a>
-	<SearchPalette bind:open={searchOpen} />
+	<SearchPalette bind:open={searchOpen} onpick={pick} />
 
 	<!-- ================= COMPACT BAR (after the masthead leaves) ================= -->
 	<div class="bar" class:show={barShow} aria-hidden={!barShow} inert={!barShow}>
 		<div class="bar-in">
 			<a class="bar-logo" href="#top" aria-label="Bitcoin Magazine — back to top"><BmLogo /></a>
 			<nav class="bar-nav" aria-label="Sections (compact)">
-				{#each navSections as s}<a href="#latest">{s}</a>{/each}
+				{#each navSections as s}<a href={anchorFor(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined} onclick={(e) => goSection(e, s)}>{s}</a>{/each}
 			</nav>
 			<div class="bar-r">
 				<span class="bar-px" class:up={dir === 'up'} class:dn={dir === 'dn'}>
@@ -208,8 +334,8 @@
 
 	<nav class="secnav" aria-label="Sections" bind:this={navEl}>
 		<div class="secnav-in">
-			{#each navSections as s, i}
-				<a href="#latest" class:on={i === 0} aria-current={i === 0 ? 'page' : undefined}>{s}</a>
+			{#each navSections as s}
+				<a href={anchorFor(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined} onclick={(e) => goSection(e, s)}>{s}</a>
 			{/each}
 		</div>
 		<a class="secnav-pro" href="#latest">BM Pro <span>Data</span></a>
@@ -217,7 +343,7 @@
 
 	<main id="main">
 		<!-- ================= THE FRONT ================= -->
-		<section class="front" aria-label="Top news">
+		<section class="front" aria-label="Top news" data-spy="front">
 			<article class="lead">
 				<div class="lead-text">
 					<p class="kick">
@@ -293,7 +419,7 @@
 		</section>
 
 		<!-- ================= LATEST ================= -->
-		<section class="latest wrap" id="latest" aria-labelledby="latest-h">
+		<section class="latest wrap" id="latest" aria-labelledby="latest-h" data-spy="latest">
 			<div class="riv">
 				<div class="sec-head">
 					<h2 id="latest-h">Latest</h2>
@@ -304,14 +430,22 @@
 						<button class:on={filter === f} aria-pressed={filter === f} onclick={() => { filter = f; expanded = false; }}>{f}</button>
 					{/each}
 				</div>
-				<ol class="river" aria-live="polite">
+				{#if queued.length}
+					<button class="queued" onclick={showQueued} transition:fade={{ duration: 200 }}>
+						<i aria-hidden="true"></i>{queued.length} new {queued.length === 1 ? 'story' : 'stories'} · Show
+						<span aria-hidden="true">↑</span>
+					</button>
+				{/if}
+				<p class="sr" aria-live="polite">{queued.length ? `${queued.length} new story available` : ''}</p>
+				<ol class="river">
 					{#each visible as s (s.id)}
-						<li class="ri" animate:flip={{ duration: 420 }} in:fade={{ duration: 260 }}>
+						<li class="ri" id="story-{s.id}" class:flash={flashId === s.id} animate:flip={{ duration: 420 }} in:fade={{ duration: 260 }}>
 							<a href="#latest" class:has-img={!!s.img}>
 								<span class="ri-time">{agoLabel(s.ago).replace(' ago', '')}</span>
 								<div class="ri-body">
 									<p class="kick">
-										{#if s.tag === 'Live'}<span class="live-tag"><i></i>Live</span>{/if}
+										{#if s.tag === 'Breaking'}<span class="tag brk">Breaking</span>{/if}
+										{#if s.tag === 'Live'}<span class="live-tag"><i></i>Live</span>{:else if s.ago < 60}<span class="new-dot">New</span>{/if}
 										<span class="cat">{s.cat}</span>
 									</p>
 									<h3><span class="u">{s.title}</span></h3>
@@ -319,7 +453,7 @@
 									<p class="meta">{s.author}{s.read ? ` · ${s.read} min read` : ''}</p>
 								</div>
 								{#if s.img}
-									<div class="ri-img"><img src={s.img} alt="" loading="lazy" width="900" height="900" /></div>
+									<div class="ri-img"><img use:fadeIn class="fi" src={s.img} alt="" loading="lazy" width="900" height="900" /></div>
 								{/if}
 							</a>
 						</li>
@@ -359,10 +493,10 @@
 		</section>
 
 		<!-- ================= BMTV ================= -->
-		<section class="tv" id="bmtv" aria-labelledby="tv-h" data-reveal>
+		<section class="tv" id="bmtv" aria-labelledby="tv-h" data-reveal data-spy="bmtv">
 			<div class="wrap tv-grid">
 				<a class="player" href="#bmtv" aria-label="Watch The Open, live now on Bitcoin Magazine TV">
-					<img src="/b27/b25-ross.webp" alt="" loading="lazy" width="750" height="938" />
+					<img use:fadeIn class="fi" src="/b27/b25-ross.webp" alt="" loading="lazy" width="750" height="938" />
 					<div class="pl-scrim"></div>
 					<div class="pl-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></div>
 					<span class="pl-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
@@ -390,7 +524,7 @@
 		</section>
 
 		<!-- ================= OPINION ================= -->
-		<section class="voices wrap" id="opinion" aria-labelledby="op-h" data-reveal>
+		<section class="voices wrap" id="opinion" aria-labelledby="op-h" data-reveal data-spy="opinion">
 			<div class="sec-head"><h2 id="op-h">Opinion</h2><a class="more" href="#opinion">All columns →</a></div>
 			<div class="v-grid">
 				{#each opinion as o}
@@ -421,7 +555,7 @@
 							</li>
 						{/each}
 					</ul>
-					<a class="more" href="#latest">More {f.name} →</a>
+					<a class="more" href="#latest" onclick={(e) => goSection(e, f.name)}>More {f.name} →</a>
 				</div>
 			{/each}
 		</section>
@@ -445,7 +579,7 @@
 		</section>
 
 		<!-- ================= PRINT ARCHIVE ================= -->
-		<section class="archive" id="print" aria-labelledby="ar-h" bind:this={archiveEl}>
+		<section class="archive" id="print" aria-labelledby="ar-h" bind:this={archiveEl} data-spy="print">
 			<div class="wrap ar-head" data-reveal>
 				<div>
 					<p class="eyebrow">The Archive · 2012 — 2026</p>
@@ -464,7 +598,7 @@
 					<div class="ar-row" class:rev={r === 1}>
 						{#each [...row, ...row] as c, i}
 							<a class="cov" href="/bitcoin-magazine-store-demo" tabindex={i >= row.length ? -1 : 0} aria-hidden={i >= row.length}>
-								<img src={c.img} alt={i >= row.length ? '' : `${c.t} cover`} loading="lazy" width="900" height="900" />
+								<img use:fadeIn class="fi" src={c.img} alt={i >= row.length ? '' : `${c.t} cover`} loading="lazy" width="900" height="900" />
 								<span>{c.t}</span>
 							</a>
 						{/each}
@@ -513,7 +647,7 @@
 				<div class="fc"><h2>Shop</h2><a href="/bitcoin-magazine-store-demo">Print subscription</a><a href="/bitcoin-magazine-store-demo">Back issues</a><a href="/bitcoin-magazine-store-demo">Books & prints</a></div>
 				<div class="fc"><h2>Company</h2><a href="https://b.tc" target="_blank" rel="noopener">BTC Inc</a><a href="https://b.tc/conference" target="_blank" rel="noopener">The Conference</a><a href="#newsletter">Advertise</a><a href="#newsletter">Careers</a></div>
 			</div>
-			<div class="foot-mark"><BmLogo label="Bitcoin Magazine" /></div>
+			<div class="foot-mark" data-reveal="wipe"><BmLogo label="Bitcoin Magazine" /></div>
 			<div class="foot-bot">
 				<span>© {year} Bitcoin Magazine · A BTC Inc company</span>
 				<span class="mono">Block {tip.toLocaleString('en-US')} · Concept redesign · demo data</span>
@@ -549,6 +683,8 @@
 		--up: #0d7f4b; --down: #c32f27;
 	}
 	:global(html[data-bm-theme='paper']) { color-scheme: light; }
+	:global(::view-transition-old(root)), :global(::view-transition-new(root)) { animation: none; mix-blend-mode: normal; }
+	:global(html.bm-vt .bm), :global(html.bm-vt .bm *) { transition: none !important; }
 	:global(html:has(.bm)) { background: #0c0c0d; scroll-padding-top: 80px; }
 	:global(html[data-bm-theme='paper']:has(.bm)) { background: #f2ede3; }
 
@@ -607,6 +743,7 @@
 	.bar-nav::-webkit-scrollbar { display: none; }
 	.bar-nav a { font: 700 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg2); white-space: nowrap; padding: 6px 0; transition: color .2s; }
 	.bar-nav a:hover { color: var(--fg); }
+	.bar-nav a.on { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
 	.bar-r { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
 	.bar-px { font: 600 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; transition: color .6s; }
 	.bar-px i { font-style: normal; color: var(--muted); margin-right: 4px; font-weight: 500; }
@@ -840,8 +977,9 @@
 	.ar-cta { display: flex; gap: 12px; flex-wrap: wrap; }
 	.ar-cta .btn-sub { padding: 13px 22px; }
 	.ar-rows { display: flex; flex-direction: column; gap: 18px; }
-	.ar-row { display: flex; gap: 18px; width: max-content; transform: translateX(calc(-6% - var(--ap) * 22%)); will-change: transform; }
-	.ar-row.rev { transform: translateX(calc(-28% + var(--ap) * 22%)); }
+	.archive { --vel: 0; }
+	.ar-row { display: flex; gap: 18px; width: max-content; transform: translateX(calc(-6% - var(--ap) * 22%)) skewX(calc(var(--vel) * -7deg)); will-change: transform; }
+	.ar-row.rev { transform: translateX(calc(-28% + var(--ap) * 22%)) skewX(calc(var(--vel) * -7deg)); }
 	.cov { position: relative; width: clamp(170px, 17vw, 240px); aspect-ratio: 3 / 4; border-radius: 4px; overflow: hidden; background: #fff; flex-shrink: 0; box-shadow: 0 24px 50px -28px rgba(0,0,0,.7); }
 	.cov img { width: 100%; height: 100%; object-fit: cover; transform: scale(1.32); transition: transform .7s var(--ease); display: block; }
 	.cov span { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 10px; font: 700 10px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: #fff; background: linear-gradient(transparent, rgba(0,0,0,.8)); opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s var(--ease); }
@@ -887,11 +1025,31 @@
 	.foot-mark :global(svg) { width: 100%; height: auto; color: var(--fg); opacity: .94; }
 	.foot-bot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding-top: 20px; font-size: 11.5px; color: var(--muted); }
 
+	/* live arrivals, flash, new badges */
+	.queued { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 14px; padding: 12px; border-radius: 999px; border: none; background: var(--accent); color: var(--on-accent); font: 700 12px/1 var(--sans); letter-spacing: .04em; cursor: pointer; box-shadow: 0 14px 34px -16px var(--accent); animation: drop .5s cubic-bezier(.2,1.4,.4,1); }
+	.queued i { width: 7px; height: 7px; border-radius: 50%; background: var(--on-accent); animation: blink 1.2s ease-in-out infinite; }
+	@keyframes drop { from { transform: translateY(-10px); opacity: 0; } }
+	.new-dot { display: inline-flex; align-items: center; gap: 6px; color: var(--up); font: 700 10px/1 var(--sans); letter-spacing: .14em; }
+	.new-dot::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+	.tag.brk { background: var(--down); color: #fff; }
+	.ri { position: relative; }
+	.ri::before { content: ''; position: absolute; left: -16px; top: 22px; bottom: 22px; width: 2px; background: var(--accent); transform: scaleY(0); transform-origin: top; transition: transform .35s var(--ease); }
+	.ri:has(> a:hover)::before, .ri:has(> a:focus-visible)::before { transform: scaleY(1); }
+	.ri > a:focus-visible { outline: none; }
+	.ri.flash > a { animation: flash 2.2s ease-out; }
+	@keyframes flash { 0%, 30% { background: color-mix(in srgb, var(--accent) 16%, transparent); } 100% { background: transparent; } }
+
+	/* lazy images ease in instead of popping */
+	.bm.js img.fi { opacity: 0; transition: opacity .7s ease, transform .7s var(--ease); }
+	.bm.js img.fi:global(.loaded) { opacity: 1; }
+
 	/* ============================================================
 	   SCROLL REVEAL (only when JS is live)
 	   ============================================================ */
 	.bm.js :global([data-reveal]) { opacity: 0; transform: translateY(28px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
 	.bm.js :global([data-reveal].in) { opacity: 1; transform: none; }
+	.bm.js .foot-mark[data-reveal] { opacity: 1; transform: none; clip-path: inset(0 100% 0 0); transition: clip-path 1.4s cubic-bezier(.7,0,.2,1); }
+	.bm.js .foot-mark[data-reveal]:global(.in) { clip-path: inset(0 0 0 0); }
 
 	/* ============================================================
 	   RESPONSIVE
@@ -909,7 +1067,9 @@
 		.front { grid-template-columns: 1fr; grid-template-areas: 'lead' 'rail' 'tops'; }
 		.rail { border-left: none; padding-left: 0; margin-left: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; }
 		.latest { grid-template-columns: 1fr; }
-		.side-in { position: static; display: grid; grid-template-columns: 1fr 1fr; }
+		.side-in { position: static; display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
+		.util-tape .tk:nth-child(n+2), .util-link { display: none; }
+		.lead-img { aspect-ratio: 1; }
 		.tv-grid { grid-template-columns: 1fr; gap: 36px; }
 		.fronts { grid-template-columns: 1fr 1fr; row-gap: 44px; }
 		.fr:nth-child(3) { padding-left: 0; border-left: none; }
@@ -917,6 +1077,10 @@
 		.ev-row .btn-sub { grid-column: 1 / -1; justify-self: start; }
 		.brief { grid-template-columns: 1fr; gap: 48px; }
 		.mail { max-width: 520px; }
+	}
+	@media (max-width: 900px) {
+		.mast { grid-template-columns: 1fr; }
+		.mast-flank { display: none; }
 	}
 	@media (max-width: 760px) {
 		.bm { --gut: 18px; }

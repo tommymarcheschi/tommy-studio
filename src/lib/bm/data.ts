@@ -118,6 +118,11 @@ export const river: Story[] = [
 	{ id: 'r12', cat: 'Markets', title: 'Abu Dhabi Exchange to List Grayscale’s Spot Bitcoin ETF Starting Dec. 9', author: 'Micah Zimmerman', ago: 205, read: 3 }
 ].sort((a, b) => a.ago - b.ago) as Story[];
 
+/** Stories that "file" while the page is open (mock live desk). */
+export const incoming: Story[] = [
+	{ id: 'n1', cat: 'Technology', tag: 'Breaking', title: 'Developers Publish Draft BIP for a Post-Quantum Output Type', dek: 'The proposal is opt-in and soft-fork compatible; review is expected to run well into 2027.', author: 'Shinobi', ago: 0, read: 3 }
+];
+
 export const riverFilters = ['All', 'Markets', 'Policy', 'Technology', 'Mining', 'Culture'] as const;
 
 /** Opinion — typographic, quote-led. */
