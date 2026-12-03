@@ -17,7 +17,7 @@
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
 	import SearchPalette from '$lib/bm/SearchPalette.svelte';
 	import {
-		NOW_LABEL, TIP_HEIGHT, agoLabel, lead, leadRelated, topStories, mostRead, river,
+		NOW_LABEL, TIP_HEIGHT, HALVING_FROM, HALVING_TO, agoLabel, lead, leadRelated, topStories, mostRead, river,
 		riverFilters, opinion, fronts, markets, shows, covers, navSections, incoming, type Story
 	} from '$lib/bm/data';
 
@@ -29,6 +29,16 @@
 	let tip = $state(TIP_HEIGHT);
 	const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 	const satsPerDollar = $derived(Math.round(1e8 / price));
+
+	// ---------- halving clock (lives beside the price in The Chain) ----------
+	const hvLeft = $derived(HALVING_TO - tip);
+	const hvProgress = $derived((tip - HALVING_FROM) / (HALVING_TO - HALVING_FROM));
+	const hvEta = $derived.by(() => {
+		const d = new Date(2026, 11, 2);
+		d.setDate(d.getDate() + Math.round((hvLeft * 10) / 60 / 24));
+		return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+	});
+	const upNext = shows.filter((sh) => !sh.live).slice(0, 2);
 
 	// ---------- theme (Ink default, Paper optional, remembered) ----------
 	let theme = $state<'ink' | 'paper'>('ink');
@@ -174,8 +184,10 @@
 
 	onMount(() => {
 		js = true;
-		const stored = document.documentElement.dataset.bmTheme;
-		if (stored === 'paper' || stored === 'ink') theme = stored;
+		// the head script normally sets this before paint; read storage too in case it didn't run
+		let stored = document.documentElement.dataset.bmTheme;
+		try { stored ??= localStorage.getItem('bm-theme') ?? undefined; } catch { /* private mode */ }
+		if (stored === 'paper' || stored === 'ink') { theme = stored; document.documentElement.dataset.bmTheme = stored; }
 
 		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		let raf = 0;
@@ -378,8 +390,24 @@
 			</article>
 
 			<aside class="rail" aria-label="Markets and most read">
-				<div class="card mk">
-					<PriceChart bind:price bind:dir />
+				<div class="tvw">
+					<a class="tvw-screen" href="#bmtv" aria-label="Watch The Open, live now on Bitcoin Magazine TV">
+						<img src="/b27/b25-ross.webp" alt="" width="750" height="938" />
+						<span class="tvw-scrim"></span>
+						<span class="tvw-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></span>
+						<span class="tvw-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
+						<span class="tvw-bot">
+							<span class="eyebrow">Bitcoin Magazine TV</span>
+							<span class="tvw-title">The Open</span>
+							<span class="mono tvw-meta">Markets & macro, live · 9:30 AM ET</span>
+						</span>
+					</a>
+					<ul class="tvw-next" aria-label="Up next on BMTV">
+						{#each upNext as sh}
+							<li><span class="mono">{sh.time}</span><b>{sh.title}</b></li>
+						{/each}
+						<li class="tvw-all"><a class="more" href="#bmtv">Full schedule →</a></li>
+					</ul>
 				</div>
 				<div class="mostread">
 					<h2 class="eyebrow">Most read</h2>
@@ -414,8 +442,40 @@
 		</section>
 
 		<!-- ================= THE CHAIN ================= -->
-		<section class="chainband" aria-label="Live Bitcoin network">
-			<div class="wrap"><BlockStrip bind:tip /></div>
+		<section class="chainband" id="chain" aria-label="Live Bitcoin network">
+			<div class="wrap">
+				<BlockStrip bind:tip />
+
+				<div class="chain-data">
+					<div class="card mk">
+						<PriceChart bind:price bind:dir />
+					</div>
+					<div class="chain-side">
+						<div class="hv">
+							<span class="eyebrow">Next halving</span>
+							<p class="hv-n">{hvLeft.toLocaleString('en-US')}<small>&nbsp;blocks</small></p>
+							<div class="hv-bar" role="progressbar" aria-valuenow={Math.round(hvProgress * 100)} aria-valuemin="0" aria-valuemax="100" aria-label="Halving epoch progress">
+								<i style="width:{(hvProgress * 100).toFixed(2)}%"></i>
+							</div>
+							<p class="hv-meta"><span>{(hvProgress * 100).toFixed(1)}% of epoch</span><span>≈ {hvEta}</span></p>
+						</div>
+						<dl class="chain-stats">
+							<div><dt>Sats per dollar</dt><dd>{fmt(satsPerDollar)}</dd></div>
+							<div><dt>Fees</dt><dd>6 <small>sat/vB</small></dd></div>
+							<div><dt>Hashrate</dt><dd>1.02 <small>ZH/s</small></dd></div>
+							<div><dt>Block reward</dt><dd>3.125 <small>BTC</small></dd></div>
+						</dl>
+					</div>
+				</div>
+
+				<div class="chain-cta">
+					<p>
+						<b>Want to learn more about <em>Bitcoin’s anatomy?</em></b>
+						<span>Blocks, the mempool, fees and the halving — explained from the inside out.</span>
+					</p>
+					<a class="btn-sub big" href="/bitcoin-magazine-demo/anatomy">Explore Bitcoin’s anatomy <span aria-hidden="true">→</span></a>
+				</div>
+			</div>
 		</section>
 
 		<!-- ================= LATEST ================= -->
@@ -483,11 +543,11 @@
 							</tbody>
 						</table>
 					</div>
-					<div class="card brief-mini">
-						<h2 class="eyebrow">The Bitcoin Brief</h2>
-						<p>The day in Bitcoin, in your inbox before the open. Free.</p>
-						<a class="btn-sub wide" href="#newsletter">Get the Brief</a>
-					</div>
+					<a class="card tv-mini" href="#bmtv">
+						<span class="tv-mini-h"><span class="eyebrow">Bitcoin Magazine TV</span><span class="onair-tag sm"><i></i>On air</span></span>
+						<p><b>The Open</b> is live — markets, macro and the builders, every weekday.</p>
+						<span class="btn-sub wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Watch BMTV</span>
+					</a>
 				</div>
 			</aside>
 		</section>
@@ -647,7 +707,7 @@
 				<div class="fc"><h2>Shop</h2><a href="/bitcoin-magazine-store-demo">Print subscription</a><a href="/bitcoin-magazine-store-demo">Back issues</a><a href="/bitcoin-magazine-store-demo">Books & prints</a></div>
 				<div class="fc"><h2>Company</h2><a href="https://b.tc" target="_blank" rel="noopener">BTC Inc</a><a href="https://b.tc/conference" target="_blank" rel="noopener">The Conference</a><a href="#newsletter">Advertise</a><a href="#newsletter">Careers</a></div>
 			</div>
-			<div class="foot-mark" data-reveal="wipe"><BmLogo label="Bitcoin Magazine" /></div>
+			<div class="foot-mark"><BmLogo label="Bitcoin Magazine" /></div>
 			<div class="foot-bot">
 				<span>© {year} Bitcoin Magazine · A BTC Inc company</span>
 				<span class="mono">Block {tip.toLocaleString('en-US')} · Concept redesign · demo data</span>
@@ -830,7 +890,27 @@
 	.lead-rel li:first-child a::before { content: 'Related'; font: 700 10px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 
 	.rail { grid-area: rail; display: flex; flex-direction: column; gap: 32px; border-left: 1px solid var(--line); padding-left: 44px; margin-left: -1px; animation: rise .9s var(--ease) both .55s; }
-	.mk { padding: 20px 20px 18px; }
+	/* BMTV in the rail — a small dark screen, even on Paper */
+	.tvw { display: flex; flex-direction: column; }
+	.bm a.tvw-screen { color: #f3eee5; }
+	.tvw-screen { position: relative; display: block; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; isolation: isolate; color: #f3eee5; background: #070708; box-shadow: 0 30px 70px -40px rgba(247,147,26,.35); }
+	.tvw-screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 6%; z-index: -2; transition: transform 1.2s var(--ease); }
+	.tvw-screen:hover img { transform: scale(1.05); }
+	.tvw-scrim { position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(5,5,6,.95) 0%, rgba(5,5,6,.45) 42%, rgba(5,5,6,.05) 70%, rgba(5,5,6,.45) 100%); }
+	.tvw-top { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; color: #d8d3ca; }
+	.tvw-play { position: absolute; right: 16px; bottom: 16px; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #f7931a; transition: transform .35s cubic-bezier(.3,1.5,.5,1); }
+	.tvw-play svg { width: 18px; height: 18px; fill: #1a1206; margin-left: 3px; }
+	.tvw-play::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 1px solid rgba(247,147,26,.5); animation: ring 2.4s ease-out infinite; }
+	.tvw-screen:hover .tvw-play { transform: scale(1.1); }
+	.tvw-bot { position: absolute; left: 16px; right: 76px; bottom: 14px; display: flex; flex-direction: column; gap: 7px; }
+	.tvw-bot .eyebrow { color: #f7931a; }
+	.tvw-title { font: 500 28px/1 var(--serif); letter-spacing: -0.015em; }
+	.tvw-meta { font-size: 10.5px; color: #b8b3aa; }
+	.tvw-next li { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+	.tvw-next li b { font: 500 16.5px/1.2 var(--serif); color: var(--fg); }
+	.tvw-next li.tvw-all { display: block; border-bottom: none; padding-bottom: 0; }
+
+	.mk { padding: 24px 24px 20px; --pc-h: 230px; }
 	.mostread .eyebrow { display: block; padding-bottom: 12px; border-bottom: 1px solid var(--fg); margin-bottom: 4px; }
 	.mostread li a { display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 	.mr-n { font: 400 34px/0.9 var(--serif); color: var(--accent-text); font-variant-numeric: lining-nums; }
@@ -847,7 +927,26 @@
 	/* ============================================================
 	   THE CHAIN
 	   ============================================================ */
-	.chainband { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 34px 0; transition: background-color .4s ease; }
+	.chainband { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 52px 0 48px; transition: background-color .4s ease; scroll-margin-top: 70px; }
+	.chain-data { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 28px; margin-top: 36px; padding-top: 32px; border-top: 1px solid var(--line); align-items: stretch; }
+	.chain-side { display: flex; flex-direction: column; gap: 22px; justify-content: space-between; }
+	.hv { display: flex; flex-direction: column; gap: 10px; }
+	.hv-n { font: 500 38px/1 var(--mono); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+	.hv-n small { font-size: 12px; color: var(--muted); letter-spacing: 0; }
+	.hv-bar { height: 7px; border-radius: 99px; background: var(--chip); overflow: hidden; }
+	.hv-bar i { display: block; height: 100%; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, transparent), var(--accent)); border-radius: inherit; }
+	.hv-meta { display: flex; justify-content: space-between; font: 500 10.5px/1 var(--mono); color: var(--muted); }
+	.chain-stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line); }
+	.chain-stats div { padding: 14px 0; border-bottom: 1px solid var(--line); display: flex; flex-direction: column; gap: 7px; }
+	.chain-stats div:nth-child(odd) { border-right: 1px solid var(--line); padding-right: 14px; }
+	.chain-stats div:nth-child(even) { padding-left: 16px; }
+	.chain-stats dt { font: 500 10.5px/1 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+	.chain-stats dd { margin: 0; font: 500 22px/1 var(--mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+	.chain-stats dd small { font-size: 11px; color: var(--muted); letter-spacing: 0; }
+	.chain-cta { display: flex; align-items: center; justify-content: space-between; gap: 24px 40px; flex-wrap: wrap; margin-top: 32px; padding: 26px 30px; border-radius: 12px; border: 1px solid var(--line2); background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 14%, var(--card)), var(--card) 55%); }
+	.chain-cta p { display: flex; flex-direction: column; gap: 8px; }
+	.chain-cta b { font: 500 clamp(24px, 2.4vw, 34px)/1.05 var(--serif); letter-spacing: -0.02em; }
+	.chain-cta p span { font-size: 14.5px; color: var(--fg2); }
 
 	/* ============================================================
 	   LATEST + SIDE
@@ -882,8 +981,12 @@
 	.mkt td { text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; padding: 10px 0 10px 8px; }
 	.mkt .chg { color: var(--up); font-weight: 600; width: 62px; }
 	.mkt .chg.neg { color: var(--down); }
-	.brief-mini { display: flex; flex-direction: column; gap: 12px; background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 16%, var(--card)), var(--card) 60%); }
-	.brief-mini p { font: 400 17px/1.35 var(--serif); color: var(--fg); }
+	.tv-mini { display: flex; flex-direction: column; gap: 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--down) 12%, var(--card)), var(--card) 60%); transition: border-color .2s, background-color .4s ease; }
+	.tv-mini:hover { border-color: var(--accent); }
+	.tv-mini-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+	.tv-mini p { font: 400 17px/1.35 var(--serif); color: var(--fg); }
+	.tv-mini p b { font-weight: 500; font-style: italic; }
+	.tv-mini .btn-sub svg { width: 13px; height: 13px; fill: currentColor; }
 
 	/* ============================================================
 	   BMTV — always a dark studio, even on Paper
@@ -1048,8 +1151,6 @@
 	   ============================================================ */
 	.bm.js :global([data-reveal]) { opacity: 0; transform: translateY(28px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
 	.bm.js :global([data-reveal].in) { opacity: 1; transform: none; }
-	.bm.js .foot-mark[data-reveal] { opacity: 1; transform: none; clip-path: inset(0 100% 0 0); transition: clip-path 1.4s cubic-bezier(.7,0,.2,1); }
-	.bm.js .foot-mark[data-reveal]:global(.in) { clip-path: inset(0 0 0 0); }
 
 	/* ============================================================
 	   RESPONSIVE
@@ -1071,6 +1172,8 @@
 		.util-tape .tk:nth-child(n+2), .util-link { display: none; }
 		.lead-img { aspect-ratio: 1; }
 		.tv-grid { grid-template-columns: 1fr; gap: 36px; }
+		.chain-data { grid-template-columns: 1fr; }
+		.chain-side { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
 		.fronts { grid-template-columns: 1fr 1fr; row-gap: 44px; }
 		.fr:nth-child(3) { padding-left: 0; border-left: none; }
 		.ev-row { grid-template-columns: 1fr auto; }
@@ -1102,6 +1205,11 @@
 		.lead-h { font-size: clamp(34px, 9.4vw, 46px); }
 		.lead-dek { font-size: 17px; }
 		.rail { grid-template-columns: 1fr; }
+		.chainband { padding: 36px 0; }
+		.chain-side { grid-template-columns: 1fr; }
+		.mk { padding: 18px; --pc-h: 170px; }
+		.chain-cta { padding: 22px 20px; }
+		.chain-cta .btn-sub { width: 100%; }
 		.tops { grid-template-columns: 1fr; }
 		.tops { row-gap: 0; }
 		.top, .top:nth-child(3) { padding: 16px 0; border-left: none; border-bottom: 1px solid var(--line); }

@@ -280,7 +280,7 @@
 	.pc-delta.neg { color: var(--down); }
 	.pc-tfl { font-weight: 500; font-size: 10px; color: var(--muted); }
 
-	.pc-plot { position: relative; height: 150px; }
+	.pc-plot { position: relative; height: var(--pc-h, 150px); }
 	.pc-axis { position: absolute; right: 0; font: 500 9.5px/1 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; pointer-events: none; background: var(--card); padding: 2px 0 2px 6px; z-index: 1; }
 	.pc-axis.top { top: 0; }
 	.pc-axis.bot { bottom: 0; }
