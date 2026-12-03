@@ -136,6 +136,15 @@
 		{ t: 'Your privacy choices', href: '#privacy-choices' }
 	];
 
+	// the wordmark rests as an outline; the fill spills in from wherever the
+	// pointer crosses its edge, and drains back toward wherever it leaves
+	function spill(e: PointerEvent) {
+		const el = e.currentTarget as HTMLElement;
+		const r = el.getBoundingClientRect();
+		el.style.setProperty('--x', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
+		el.style.setProperty('--y', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+	}
+
 	const ext = (href: string) => /^https?:/.test(href);
 	// homepage anchors resolve against `home` when the footer is on another page
 	const to = (href: string) => (href.startsWith('#') && href !== '#privacy-choices' ? home + href : href);
@@ -223,7 +232,12 @@
 		</section>
 
 		<!-- E. the wordmark -->
-		<a class="f-mark" href={home || '#top'} aria-label={home ? 'Bitcoin Magazine — home' : 'Bitcoin Magazine — back to top'} data-reveal="wipe"><BmLogo label="" /></a>
+		<a class="f-mark" href={home || '#top'} aria-label={home ? 'Bitcoin Magazine — home' : 'Bitcoin Magazine — back to top'} data-reveal="wipe" onpointerenter={spill} onpointerleave={spill} onpointerdown={spill}>
+			<span class="mk">
+				<span class="ol"><BmLogo label="" /></span>
+				<span class="fl" aria-hidden="true"><BmLogo label="" /></span>
+			</span>
+		</a>
 
 		<!-- F. legal + colophon -->
 		<div class="f-legal">
@@ -318,13 +332,21 @@
 	.evs a:hover { color: var(--accent-text); }
 
 	/* ---------- E. wordmark ---------- */
-	.f-mark { display: block; margin: 48px 0 24px; }
-	.f-mark :global(svg) { display: block; width: 100%; height: auto; color: var(--fg); }
-	/* wipe-in: the clip sits on the svg, not the observed link — a fully
-	   clipped element never reports as intersecting, so it would never reveal */
+	.f-mark { display: block; margin: 48px 0 24px; -webkit-tap-highlight-color: transparent; }
+	.mk { position: relative; display: block; }
+	.ol, .fl { display: block; }
+	.f-mark :global(svg) { display: block; width: 100%; height: auto; color: var(--fg); overflow: visible; }
+	/* outline: same artwork, fills knocked out, hairline strokes that ignore the svg's scale */
+	.ol :global(path), .ol :global(rect) { fill: transparent !important; stroke: var(--fg); stroke-width: 1.25px; vector-effect: non-scaling-stroke; opacity: .7; }
+	.ol :global([style*='logo-accent']) { stroke: var(--accent); opacity: 1; }
+	/* fill: the solid logo on top, revealed through a circle that grows from the pointer */
+	.fl { position: absolute; inset: 0; clip-path: circle(0% at var(--x, 50%) var(--y, 50%)); transition: clip-path .75s cubic-bezier(.7, 0, .2, 1); }
+	.f-mark:hover .fl, .f-mark:focus-visible .fl, .f-mark:active .fl { clip-path: circle(145% at var(--x, 50%) var(--y, 50%)); }
+	/* wipe-in on scroll: the clip sits on the inner wrapper, not the observed link —
+	   a fully clipped element never reports as intersecting, so it would never reveal */
 	:global(.js) .foot .f-mark[data-reveal] { opacity: 1; transform: none; }
-	:global(.js) .foot .f-mark[data-reveal] :global(svg) { clip-path: inset(0 100% 0 0); transition: clip-path 1.4s cubic-bezier(.7,0,.2,1); }
-	:global(.js) .foot .f-mark[data-reveal]:global(.in) :global(svg) { clip-path: inset(0 0 0 0); }
+	:global(.js) .foot .f-mark[data-reveal] .mk { clip-path: inset(-2px 100% -2px -2px); transition: clip-path 1.4s cubic-bezier(.7,0,.2,1); }
+	:global(.js) .foot .f-mark[data-reveal]:global(.in) .mk { clip-path: inset(-2px); }
 
 	/* ---------- F. legal ---------- */
 	.f-legal { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'copy lg' 'colo totop'; align-items: center; gap: 2px 32px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 12px; color: var(--muted); }
@@ -369,6 +391,7 @@
 		.evs ul, .f-follow ul { gap: 0 20px; }
 		.net a { gap: 4px; }
 		.f-mark { margin: 40px 0 20px; }
+		.ol :global(path), .ol :global(rect) { stroke-width: 1px; }
 		.f-legal { grid-template-columns: 1fr; grid-template-areas: 'copy' 'colo' 'lg' 'totop'; padding-top: 18px; }
 		.lg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
 		.colo { padding-top: 4px; }
@@ -380,7 +403,7 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.foot *, .foot *::before, .foot *::after { transition: none !important; }
-		:global(.js) .foot .f-mark[data-reveal] :global(svg) { clip-path: none; }
+		:global(.js) .foot .f-mark[data-reveal] .mk { clip-path: none; }
 	}
 	@media print {
 		.f-acts, .f-follow, .totop { display: none; }
