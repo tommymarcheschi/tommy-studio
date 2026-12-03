@@ -19,6 +19,15 @@
 		$page.url.pathname.startsWith('/conference-template-demo') ||
 		$page.url.pathname.startsWith('/watercolor')
 	);
+
+	// Demo routes own their full <head> (title, description, OG) so link scrapers
+	// and the first paint see the right brand — not the portfolio defaults.
+	// The layout only emits the portfolio title/description off those routes.
+	let ownsHead = $derived(
+		$page.url.pathname.startsWith('/bitcoin-magazine-store-demo') ||
+		$page.url.pathname.startsWith('/bitcoin-magazine-demo') ||
+		$page.url.pathname.startsWith('/conference-template-demo')
+	);
 	let mobileMenuOpen = $state(false);
 	let showLoader = $state(false);
 
@@ -49,7 +58,10 @@
 </script>
 
 <svelte:head>
-	<title>{$page.url.pathname === '/' ? 'Tommy Marcheschi' : 'Tommy Marcheschi'}</title>
+	{#if !ownsHead}
+		<title>Tommy Marcheschi</title>
+		<meta name="description" content="Tommy Marcheschi (b. 1992) — Multi-disciplinary artist, collector, and curator." />
+	{/if}
 </svelte:head>
 
 <!-- Loading bar -->

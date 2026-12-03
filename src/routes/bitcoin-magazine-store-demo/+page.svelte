@@ -15,6 +15,9 @@
 		tag?: string;
 		blurb?: string;
 		img?: string;
+		// When present, "Add" opens Quick View to pick a format/size first.
+		// Each option carries its own price so the bag shows the real figure.
+		options?: { label: string; price: string }[];
 	}
 
 	// ── Rotating fullscreen hero campaigns ───────────────────────────────────────
@@ -111,9 +114,9 @@
 	];
 
 	const catalog: Product[] = [
-		{ title: 'The Quantum Issue, #42', price: 'From $21', cat: 'Issues', img: '/bmag/products/p10.webp', tag: 'Current' },
-		{ title: 'The 2036 Issue, #41', price: 'From $29', cat: 'Issues', img: '/bmag/products/p13.webp' },
-		{ title: 'The Core Issue, #40', price: 'From $29', cat: 'Issues', img: '/bmag/products/p16.webp' },
+		{ title: 'The Quantum Issue, #42', price: 'From $21', cat: 'Issues', img: '/bmag/products/p10.webp', tag: 'Current', options: [{ label: 'Standard', price: '$21' }, { label: 'Collector’s', price: '$49' }] },
+		{ title: 'The 2036 Issue, #41', price: 'From $29', cat: 'Issues', img: '/bmag/products/p13.webp', options: [{ label: 'Standard', price: '$29' }, { label: 'Collector’s', price: '$59' }] },
+		{ title: 'The Core Issue, #40', price: 'From $29', cat: 'Issues', img: '/bmag/products/p16.webp', options: [{ label: 'Standard', price: '$29' }, { label: 'Collector’s', price: '$59' }] },
 		{ title: 'The El Salvador Issue, #24', price: '$79.99', cat: 'Issues', img: '/bmag/products/p7.webp', tag: 'Historic' },
 		{ title: 'The Censorship Resistant Issue, #26', price: '$79.99', cat: 'Issues', img: '/bmag/products/p5.webp', tag: 'Historic' },
 		{ title: 'To The Moon Issue, #25', price: '$79.99', cat: 'Issues', img: '/bmag/products/p6.webp', tag: 'Historic' },
@@ -164,31 +167,130 @@
 		document.getElementById('issues')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 	}
 
-	let bag = $state(0);
+	// ── bag: real line items with quantities, persisted across reloads ──────────
+	// Each line is keyed by title + chosen option so a Standard and a Collector's
+	// copy of the same issue sit on their own rows.
+	interface BagLine {
+		key: string;
+		title: string;
+		option?: string;
+		price: string; // display price, e.g. "$21"
+		unit: number; // numeric price for the subtotal
+		img?: string;
+		qty: number;
+	}
+	const BAG_KEY = 'bmag-store-bag-v1';
+
+	let bag = $state<BagLine[]>([]);
+	let bagOpen = $state(false);
 	let bagPulse = $state(false);
 	let pulseTimer: ReturnType<typeof setTimeout>;
-	function add() {
-		bag += 1;
+
+	// parse "$1,299" / "From $21" / "$199.95" → 199.95 (0 if none found)
+	function priceNum(p: string): number {
+		const m = p.replace(/,/g, '').match(/\$?\s*(\d+(?:\.\d+)?)/);
+		return m ? parseFloat(m[1]) : 0;
+	}
+
+	const bagCount = $derived(bag.reduce((n, l) => n + l.qty, 0));
+	const bagSubtotal = $derived(bag.reduce((s, l) => s + l.unit * l.qty, 0));
+	const subtotalLabel = $derived(
+		'$' + bagSubtotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+	);
+
+	// hydrate once on the client; SSR starts empty so there's no mismatch.
+	$effect(() => {
+		try {
+			const raw = localStorage.getItem(BAG_KEY);
+			if (raw) bag = JSON.parse(raw);
+		} catch {
+			/* storage blocked / bad JSON → start empty */
+		}
+	});
+	function persist() {
+		try {
+			localStorage.setItem(BAG_KEY, JSON.stringify(bag));
+		} catch {
+			/* ignore */
+		}
+	}
+
+	function pulse() {
 		bagPulse = true;
 		clearTimeout(pulseTimer);
 		pulseTimer = setTimeout(() => (bagPulse = false), 450);
 	}
 
+	// Add a concrete line to the bag (price already resolved to a single figure).
+	function addLine(title: string, price: string, img?: string, option?: string) {
+		const key = option ? `${title}__${option}` : title;
+		const existing = bag.find((l) => l.key === key);
+		if (existing) existing.qty += 1;
+		else bag.push({ key, title, option, price, unit: priceNum(price), img, qty: 1 });
+		bag = bag; // nudge reactivity
+		persist();
+		pulse();
+	}
+
+	// Store-wide "Add": items with options must choose first (opens Quick View);
+	// single-price items add in one tap.
+	function add(p: Product) {
+		if (p.options && p.options.length > 1) {
+			openQuick(p);
+			return;
+		}
+		addLine(p.title, p.price, p.img);
+	}
+
+	function incLine(l: BagLine) {
+		l.qty += 1;
+		bag = bag;
+		persist();
+	}
+	function decLine(l: BagLine) {
+		l.qty -= 1;
+		if (l.qty <= 0) bag = bag.filter((x) => x !== l);
+		else bag = bag;
+		persist();
+	}
+	function removeLine(l: BagLine) {
+		bag = bag.filter((x) => x !== l);
+		persist();
+	}
+
 	// ── quick-view: click a product to open a detail panel (feels shoppable) ──
 	let quick = $state<Product | null>(null);
+	let chosenOption = $state<string | null>(null);
 	function openQuick(p: Product) {
 		quick = p;
+		chosenOption = p.options && p.options.length ? p.options[0].label : null;
 	}
 	function closeQuick() {
 		quick = null;
 	}
+	// price shown in Quick View reflects the picked option.
+	const quickPrice = $derived.by(() => {
+		if (!quick) return '';
+		if (quick.options && chosenOption) {
+			const o = quick.options.find((x) => x.label === chosenOption);
+			if (o) return o.price;
+		}
+		return quick.price;
+	});
 	function quickAdd() {
-		add();
+		if (!quick) return;
+		if (quick.options && chosenOption) {
+			const o = quick.options.find((x) => x.label === chosenOption);
+			addLine(quick.title, o ? o.price : quick.price, quick.img, chosenOption);
+		} else {
+			addLine(quick.title, quick.price, quick.img);
+		}
 		closeQuick();
+		bagOpen = true;
 	}
 	$effect(() => {
 		if (typeof document === 'undefined') return;
-		document.body.style.overflow = quick ? 'hidden' : '';
+		document.body.style.overflow = quick || bagOpen ? 'hidden' : '';
 		return () => {
 			document.body.style.overflow = '';
 		};
@@ -196,8 +298,27 @@
 </script>
 
 <svelte:head>
-	<title>Bitcoin Magazine Store — Redesign Demo</title>
+	<title>Bitcoin Magazine Store — Issues, Books, Prints & Hardware</title>
 	<meta name="robots" content="noindex" />
+	<meta
+		name="description"
+		content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card."
+	/>
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="Bitcoin Magazine Store" />
+	<meta property="og:title" content="Bitcoin Magazine Store — Issues, Books, Prints & Hardware" />
+	<meta
+		property="og:description"
+		content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card."
+	/>
+	<meta property="og:image" content="/bmag/products/p9.webp" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content="Bitcoin Magazine Store — Issues, Books, Prints & Hardware" />
+	<meta
+		name="twitter:description"
+		content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card."
+	/>
+	<meta name="twitter:image" content="/bmag/products/p9.webp" />
 </svelte:head>
 
 <svelte:window on:scroll={onScroll} on:keydown={(e) => e.key === 'Escape' && closeQuick()} />
@@ -234,7 +355,7 @@
 		</nav>
 		<div class="navright">
 			<span class="pay">₿ · ⚡ · Card</span>
-			<button class="bag" class:pulse={bagPulse} onclick={add}>Bag · {bag}</button>
+			<button class="bag" class:pulse={bagPulse} onclick={() => (bagOpen = true)} aria-haspopup="dialog">Bag · {bagCount}</button>
 		</div>
 	</header>
 
@@ -280,7 +401,7 @@
 					<h1>{slides[slide].headline}</h1>
 					<p>{slides[slide].sub}</p>
 					<div class="hero-cta">
-						<a class="primary" href={slides[slide].href} onclick={add}>{slides[slide].cta}</a>
+						<a class="primary" href={slides[slide].href}>{slides[slide].cta}</a>
 						<span class="hprice">{slides[slide].price}</span>
 					</div>
 					<div class="trust">
@@ -358,7 +479,7 @@
 						{#if p.blurb}<p>{p.blurb}</p>{/if}
 						<div class="vrow">
 							<span class="vprice">{p.price}</span>
-							<button class="mini" onclick={(e) => { e.stopPropagation(); add(); }}>Add</button>
+							<button class="mini" onclick={(e) => { e.stopPropagation(); add(p); }}>Add</button>
 						</div>
 					</div>
 				</article>
@@ -414,7 +535,7 @@
 						<h3>{p.title}</h3>
 						<div class="crow">
 							<span class="cprice">{p.price}</span>
-							<button class="mini" onclick={(e) => { e.stopPropagation(); add(); }}>Add</button>
+							<button class="mini" onclick={(e) => { e.stopPropagation(); add(p); }}>Add</button>
 						</div>
 					</div>
 				</article>
@@ -463,7 +584,22 @@
 						{quick.blurb ??
 							'An original piece from the Bitcoin Magazine store, fulfilled worldwide. Pay in Bitcoin over Lightning or on-chain, or with a card at checkout.'}
 					</p>
-					<div class="qv-price">{quick.price}</div>
+					{#if quick.options && quick.options.length > 1}
+						<div class="qv-opts" role="group" aria-label="Choose a format">
+							{#each quick.options as o}
+								<button
+									class="qv-opt"
+									class:on={chosenOption === o.label}
+									onclick={() => (chosenOption = o.label)}
+									aria-pressed={chosenOption === o.label}
+								>
+									<span class="qv-opt-label">{o.label}</span>
+									<span class="qv-opt-price">{o.price}</span>
+								</button>
+							{/each}
+						</div>
+					{/if}
+					<div class="qv-price">{quickPrice}</div>
 					<div class="qv-pay">
 						<span>⚡ Lightning</span><span>₿ On-chain</span><span>◆ Card</span>
 					</div>
@@ -471,6 +607,62 @@
 					<div class="qv-note">Free tracked shipping over $100 · Ships in 2–3 business days</div>
 				</div>
 			</div>
+		</div>
+	{/if}
+
+	<!-- ── bag drawer ────────────────────────────────────────────────────── -->
+	{#if bagOpen}
+		<!-- svelte-ignore a11y_click_events_have_key_events -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="bag-scrim" onclick={() => (bagOpen = false)}>
+			<aside
+				class="bag-drawer"
+				role="dialog"
+				aria-modal="true"
+				aria-label="Your bag"
+				onclick={(e) => e.stopPropagation()}
+			>
+				<header class="bag-head">
+					<h3>Your bag {#if bagCount}<span class="bag-n">{bagCount}</span>{/if}</h3>
+					<button class="bag-x" aria-label="Close bag" onclick={() => (bagOpen = false)}>✕</button>
+				</header>
+
+				{#if bag.length === 0}
+					<div class="bag-empty">
+						<p>Your bag is empty.</p>
+						<button class="bag-cont" onclick={() => (bagOpen = false)}>Continue shopping</button>
+					</div>
+				{:else}
+					<div class="bag-lines">
+						{#each bag as l (l.key)}
+							<div class="bag-line">
+								<div class="bag-thumb">
+									{#if l.img}<img src={l.img} alt={l.title} />{:else}<span>◆</span>{/if}
+								</div>
+								<div class="bag-info">
+									<div class="bag-title">{l.title}</div>
+									{#if l.option}<div class="bag-opt">{l.option}</div>{/if}
+									<div class="bag-price">{l.price}</div>
+									<div class="bag-qty">
+										<button aria-label="Decrease quantity" onclick={() => decLine(l)}>−</button>
+										<span>{l.qty}</span>
+										<button aria-label="Increase quantity" onclick={() => incLine(l)}>+</button>
+										<button class="bag-rm" onclick={() => removeLine(l)}>Remove</button>
+									</div>
+								</div>
+							</div>
+						{/each}
+					</div>
+					<footer class="bag-foot">
+						<div class="bag-sub">
+							<span>Subtotal</span>
+							<span class="bag-sub-val">{subtotalLabel}</span>
+						</div>
+						<button class="bag-checkout" disabled>Checkout (demo)</button>
+						<div class="bag-note">Concept demo — no live checkout. Pay in ₿ ⚡ or card at launch.</div>
+					</footer>
+				{/if}
+			</aside>
 		</div>
 	{/if}
 </div>
@@ -1603,6 +1795,249 @@
 		margin-top: 16px;
 		font-size: 12px;
 		color: var(--muted);
+	}
+
+	/* option picker — pill buttons, not a dropdown */
+	.qv-opts {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin: 0 0 18px;
+	}
+	.qv-opt {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		padding: 10px 16px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: rgba(255, 255, 255, 0.02);
+		color: var(--paper);
+		font-weight: 700;
+		font-size: 13px;
+		cursor: pointer;
+		transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+	}
+	.qv-opt:hover {
+		border-color: var(--orange);
+		transform: translateY(-1px);
+	}
+	.qv-opt.on {
+		border-color: var(--orange);
+		background: rgba(247, 147, 26, 0.14);
+	}
+	.qv-opt-price {
+		font-family: var(--mono, ui-monospace, monospace);
+		color: var(--orange2);
+	}
+
+	/* ── bag drawer ────────────────────────────────────────────────────── */
+	.bag-scrim {
+		position: fixed;
+		inset: 0;
+		z-index: 90;
+		background: rgba(6, 6, 8, 0.74);
+		backdrop-filter: blur(5px);
+		display: flex;
+		justify-content: flex-end;
+		animation: qvFade 0.2s ease both;
+	}
+	.bag-drawer {
+		width: min(420px, 100%);
+		height: 100%;
+		display: flex;
+		flex-direction: column;
+		background: var(--ink2);
+		border-left: 1px solid var(--line);
+		box-shadow: -40px 0 100px -30px rgba(0, 0, 0, 0.9);
+		animation: bagSlide 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	}
+	@keyframes bagSlide {
+		from {
+			transform: translateX(32px);
+			opacity: 0;
+		}
+		to {
+			transform: none;
+			opacity: 1;
+		}
+	}
+	.bag-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 20px 22px;
+		border-bottom: 1px solid var(--line);
+	}
+	.bag-head h3 {
+		margin: 0;
+		font-size: 18px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+	}
+	.bag-n {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 12px;
+		background: var(--orange);
+		color: #1a1206;
+		border-radius: 999px;
+		padding: 2px 9px;
+		font-weight: 800;
+	}
+	.bag-x {
+		width: 34px;
+		height: 34px;
+		border-radius: 999px;
+		border: 1px solid var(--line);
+		background: rgba(0, 0, 0, 0.4);
+		color: var(--paper);
+		cursor: pointer;
+		transition: background 0.16s ease, border-color 0.16s ease;
+	}
+	.bag-x:hover {
+		background: var(--orange);
+		color: #1a1206;
+		border-color: var(--orange);
+	}
+	.bag-empty {
+		flex: 1;
+		display: grid;
+		place-content: center;
+		gap: 16px;
+		text-align: center;
+		color: var(--muted);
+		padding: 32px;
+	}
+	.bag-cont {
+		border: 1px solid var(--line);
+		background: transparent;
+		color: var(--paper);
+		border-radius: 999px;
+		padding: 11px 20px;
+		font-weight: 700;
+		cursor: pointer;
+	}
+	.bag-cont:hover {
+		border-color: var(--orange);
+	}
+	.bag-lines {
+		flex: 1;
+		overflow-y: auto;
+		padding: 8px 18px;
+	}
+	.bag-line {
+		display: flex;
+		gap: 14px;
+		padding: 16px 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.bag-thumb {
+		width: 62px;
+		height: 62px;
+		flex: none;
+		border-radius: 8px;
+		overflow: hidden;
+		background: linear-gradient(160deg, #1b1b1f, #0a0a0c);
+		display: grid;
+		place-items: center;
+		color: var(--muted);
+	}
+	.bag-thumb img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.bag-info {
+		flex: 1;
+		min-width: 0;
+	}
+	.bag-title {
+		font-weight: 700;
+		font-size: 14px;
+		line-height: 1.3;
+	}
+	.bag-opt {
+		font-size: 12px;
+		color: var(--orange2);
+		margin-top: 2px;
+	}
+	.bag-price {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 13px;
+		color: #cfc8ba;
+		margin: 4px 0 8px;
+	}
+	.bag-qty {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.bag-qty button {
+		width: 28px;
+		height: 28px;
+		border-radius: 7px;
+		border: 1px solid var(--line);
+		background: rgba(255, 255, 255, 0.03);
+		color: var(--paper);
+		font-size: 15px;
+		line-height: 1;
+		cursor: pointer;
+		transition: border-color 0.14s ease;
+	}
+	.bag-qty button:hover {
+		border-color: var(--orange);
+	}
+	.bag-qty > span {
+		font-family: var(--mono, ui-monospace, monospace);
+		min-width: 18px;
+		text-align: center;
+	}
+	.bag-rm {
+		width: auto !important;
+		height: auto !important;
+		margin-left: auto;
+		border: none !important;
+		background: none !important;
+		color: var(--muted) !important;
+		font-size: 12px !important;
+		text-decoration: underline;
+	}
+	.bag-rm:hover {
+		color: var(--paper) !important;
+	}
+	.bag-foot {
+		border-top: 1px solid var(--line);
+		padding: 18px 22px 24px;
+	}
+	.bag-sub {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		font-weight: 700;
+		margin-bottom: 14px;
+	}
+	.bag-sub-val {
+		font-family: var(--mono, ui-monospace, monospace);
+		font-size: 20px;
+	}
+	.bag-checkout {
+		width: 100%;
+		background: var(--orange);
+		color: #1a1206;
+		border: none;
+		border-radius: 999px;
+		padding: 15px;
+		font-weight: 800;
+		font-size: 15px;
+		cursor: not-allowed;
+		opacity: 0.55;
+	}
+	.bag-note {
+		margin-top: 12px;
+		font-size: 11.5px;
+		color: var(--muted);
+		text-align: center;
 	}
 
 	@media (max-width: 900px) {
