@@ -7,7 +7,7 @@
 	   ============================================================ */
 	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
-	import { HALVING_FROM, HALVING_TO } from './data';
+	import BlockDetail from './BlockDetail.svelte';
 
 	let { tip = $bindable(977_614) }: { tip?: number } = $props();
 
@@ -33,14 +33,13 @@
 	let pendingFee = $state(6);
 	let arrived = $state<number | null>(null);
 
-	const remaining = $derived(HALVING_TO - tip);
-	const progress = $derived((tip - HALVING_FROM) / (HALVING_TO - HALVING_FROM));
-	const daysLeft = $derived(Math.round((remaining * 10) / 60 / 24));
-	const etaLabel = $derived(() => {
-		const d = new Date(2026, 11, 2);
-		d.setDate(d.getDate() + daysLeft);
-		return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-	});
+	// ---- open a block: number = that height, 'next' = the mempool template ----
+	let sel = $state<number | 'next' | null>(null);
+	const open = $derived(sel === 'next' ? null : blocks.find((b) => b.h === sel) ?? null);
+	const nextBlock = $derived<Block>({ h: tip + 1, ago: 0, fee: pendingFee, tx: Math.round(900 + pending * 2900), mb: +(0.4 + pending * 1.15).toFixed(2), pool: 'Mempool' });
+	const toggle = (v: number | 'next') => (sel = sel === v ? null : v);
+	// a block that scrolls off the strip closes itself
+	$effect(() => { if (typeof sel === 'number' && !blocks.some((b) => b.h === sel)) sel = null; });
 
 	function feeTone(fee: number) {
 		// low fees → deep, high fees → bright orange
@@ -82,55 +81,63 @@
 			<span class="ch-tip-n">{tip.toLocaleString('en-US')}</span>
 			<span class="ch-tip-l">Block height</span>
 		</p>
+		<p class="ch-hint">Tap any block to open it</p>
 		<p class="ch-note" aria-live="polite">
 			{#if arrived}<b>New block {arrived.toLocaleString('en-US')}</b> just found{:else}Next block ≈ {Math.max(1, Math.round((1 - pending) * 10))} min · {pendingFee} sat/vB{/if}
 		</p>
 	</div>
 
 	<ol class="ch-blocks" aria-label="Most recent Bitcoin blocks">
-		<li class="blk pending" aria-label="Next block, filling">
-			<div class="blk-face" style="--fill:{pending}">
-				<span class="blk-fee">~{pendingFee}<small>sat/vB</small></span>
-				<span class="blk-sub">Mempool</span>
-			</div>
-			<span class="blk-h">Next</span>
+		<li class="blk pending" class:sel={sel === 'next'}>
+			<button onclick={() => toggle('next')} aria-expanded={sel === 'next'} aria-controls="blk-detail" aria-label="Next block, filling from the mempool — open">
+				<div class="blk-face" style="--fill:{pending}">
+					<span class="blk-fee">~{pendingFee}<small>sat/vB</small></span>
+					<span class="blk-sub">Mempool</span>
+				</div>
+				<span class="blk-h">Next</span>
+			</button>
 		</li>
 		{#each blocks as b (b.h)}
-			<li class="blk" class:new={arrived === b.h} animate:flip={{ duration: 700 }} style="--tone:{feeTone(b.fee)}">
-				<div class="blk-face">
-					<span class="blk-fee">{b.fee}<small>sat/vB</small></span>
-					<span class="blk-sub">{b.tx.toLocaleString('en-US')} txs</span>
-					<span class="blk-pool">{b.pool}</span>
-					<span class="blk-ago">{agoTxt(b.ago)}</span>
-				</div>
-				<span class="blk-h">{b.h.toLocaleString('en-US')}</span>
+			<li class="blk" class:new={arrived === b.h} class:sel={sel === b.h} animate:flip={{ duration: 700 }} style="--tone:{feeTone(b.fee)}">
+				<button onclick={() => toggle(b.h)} aria-expanded={sel === b.h} aria-controls="blk-detail" aria-label="Block {b.h.toLocaleString('en-US')}, mined by {b.pool} — open">
+					<div class="blk-face">
+						<span class="blk-fee">{b.fee}<small>sat/vB</small></span>
+						<span class="blk-sub">{b.tx.toLocaleString('en-US')} txs</span>
+						<span class="blk-pool">{b.pool}</span>
+						<span class="blk-ago">{agoTxt(b.ago)}</span>
+					</div>
+					<span class="blk-h">{b.h.toLocaleString('en-US')}</span>
+				</button>
 			</li>
 		{/each}
 	</ol>
 
-	<div class="ch-halving">
-		<span class="eyebrow">Next halving</span>
-		<p class="ch-hv-n">{remaining.toLocaleString('en-US')}<small>&nbsp;blocks</small></p>
-		<div class="ch-bar" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin="0" aria-valuemax="100" aria-label="Halving epoch progress">
-			<i style="width:{(progress * 100).toFixed(2)}%"></i>
-		</div>
-		<p class="ch-hv-meta"><span>{(progress * 100).toFixed(1)}% of epoch</span><span>≈ {etaLabel()}</span></p>
-	</div>
+	{#if sel === 'next'}
+		<BlockDetail block={nextBlock} pending onclose={() => (sel = null)} />
+	{:else if open}
+		{#key open.h}<BlockDetail block={open} onclose={() => (sel = null)} />{/key}
+	{/if}
 </div>
 
 <style>
-	.chain { display: grid; grid-template-columns: 200px 1fr 230px; gap: 32px; align-items: stretch; }
+	.chain { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 20px 36px; align-items: stretch; }
 	.eyebrow { font: 700 10.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
 	.ch-intro { display: flex; flex-direction: column; gap: 10px; justify-content: center; }
 	.ch-tip { margin: 0; display: flex; flex-direction: column; gap: 6px; }
-	.ch-tip-n { font: 500 34px/1 var(--mono); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+	.ch-tip-n { font: 500 44px/1 var(--mono); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
 	.ch-tip-l { font: 500 10px/1 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
 	.ch-note { margin: 0; font: 500 11.5px/1.4 var(--mono); color: var(--fg2); min-height: 2.8em; }
 	.ch-note b { color: var(--accent); font-weight: 700; }
+	.ch-hint { margin: 0; font: 500 10.5px/1 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
 
-	.ch-blocks { list-style: none; margin: 0; padding: 0 0 4px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(118px, 1fr); gap: 12px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
+	.ch-blocks { list-style: none; margin: 0; padding: 0 0 4px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(128px, 1fr); gap: 14px; padding-top: 6px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
 	.ch-blocks::-webkit-scrollbar { display: none; }
-	.blk { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+	.blk { min-width: 0; }
+	.blk button { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; width: 100%; cursor: pointer; border-radius: 8px; }
+	.blk button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+	.blk.sel .blk-face { box-shadow: 0 0 0 2px var(--bg2, var(--bg)), 0 0 0 4px var(--accent); }
+	.blk.sel .blk-h { color: var(--accent); }
+	.blk.sel .blk-h::after { content: ' ▾'; }
 	.blk-face {
 		position: relative; aspect-ratio: 1; border-radius: 6px; padding: 12px; overflow: hidden;
 		display: flex; flex-direction: column; gap: 4px; justify-content: flex-start;
@@ -141,7 +148,7 @@
 		transition: transform .35s cubic-bezier(.3,1.4,.5,1);
 	}
 	.blk:hover .blk-face { transform: translateY(-3px); }
-	.blk-fee { font: 600 19px/1 var(--mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+	.blk-fee { font: 600 22px/1 var(--mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
 	.blk-fee small { font-size: 9.5px; margin-left: 3px; opacity: .7; letter-spacing: 0; font-weight: 500; }
 	.blk-sub { font: 500 9.5px/1.3 var(--mono); opacity: .8; }
 	.blk-pool { margin-top: auto; font: 700 10px/1 var(--sans); letter-spacing: .04em; }
@@ -158,22 +165,12 @@
 	.blk.new .blk-face { animation: ch-land .9s cubic-bezier(.2,1.4,.4,1); }
 	@keyframes ch-land { 0% { transform: translateY(-14px) scale(.9); box-shadow: 0 0 0 0 var(--accent); } 60% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 30%, transparent); } 100% { transform: none; } }
 
-	.ch-halving { display: flex; flex-direction: column; gap: 10px; justify-content: center; border-left: 1px solid var(--line); padding-left: 28px; }
-	.ch-hv-n { margin: 0; font: 500 26px/1 var(--mono); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-	.ch-hv-n small { font-size: 11px; color: var(--muted); letter-spacing: 0; }
-	.ch-bar { height: 6px; border-radius: 99px; background: var(--chip); overflow: hidden; }
-	.ch-bar i { display: block; height: 100%; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 40%, transparent), var(--accent)); border-radius: inherit; }
-	.ch-hv-meta { margin: 0; display: flex; justify-content: space-between; font: 500 10.5px/1 var(--mono); color: var(--muted); }
-
-	@media (max-width: 1100px) {
-		.chain { grid-template-columns: 1fr 1fr; gap: 24px; }
-		.ch-blocks { grid-column: 1 / -1; grid-row: 2; }
-		.ch-halving { border-left: none; padding-left: 0; }
-	}
-	@media (max-width: 560px) {
+	@media (max-width: 900px) {
 		.chain { grid-template-columns: 1fr; }
-		.ch-blocks { grid-auto-columns: 112px; grid-row: auto; }
-		.ch-halving { grid-row: auto; }
+		.ch-intro { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; }
+		.ch-intro .eyebrow { flex-basis: 100%; }
+		.ch-note { min-height: 0; }
+		.ch-blocks { grid-auto-columns: 124px; }
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.blk.new .blk-face, .pending .blk-face::after { animation: none; }
