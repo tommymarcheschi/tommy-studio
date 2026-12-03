@@ -16,6 +16,7 @@
 	import PriceChart from '$lib/bm/PriceChart.svelte';
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
 	import SearchPalette from '$lib/bm/SearchPalette.svelte';
+	import BmFooter from '$lib/bm/BmFooter.svelte';
 	import {
 		NOW_LABEL, TIP_HEIGHT, agoLabel, lead, leadRelated, topStories, mostRead, river,
 		riverFilters, opinion, fronts, markets, shows, covers, navSections, incoming, type Story
@@ -414,7 +415,7 @@
 		</section>
 
 		<!-- ================= THE CHAIN ================= -->
-		<section class="chainband" aria-label="Live Bitcoin network">
+		<section class="chainband" id="chain" aria-label="Live Bitcoin network">
 			<div class="wrap"><BlockStrip bind:tip /></div>
 		</section>
 
@@ -639,21 +640,7 @@
 	</main>
 
 	<!-- ================= FOOTER ================= -->
-	<footer class="foot">
-		<div class="wrap">
-			<div class="foot-cols">
-				<div class="fc"><h2>Read</h2><a href="#latest">News</a><a href="#latest">Markets</a><a href="#latest">Policy</a><a href="#latest">Technology</a><a href="#opinion">Opinion</a></div>
-				<div class="fc"><h2>Watch</h2><a href="#bmtv">BMTV Live</a><a href="#bmtv">Shows</a><a href="#bmtv">Podcasts</a></div>
-				<div class="fc"><h2>Shop</h2><a href="/bitcoin-magazine-store-demo">Print subscription</a><a href="/bitcoin-magazine-store-demo">Back issues</a><a href="/bitcoin-magazine-store-demo">Books & prints</a></div>
-				<div class="fc"><h2>Company</h2><a href="https://b.tc" target="_blank" rel="noopener">BTC Inc</a><a href="https://b.tc/conference" target="_blank" rel="noopener">The Conference</a><a href="#newsletter">Advertise</a><a href="#newsletter">Careers</a></div>
-			</div>
-			<div class="foot-mark" data-reveal="wipe"><BmLogo label="Bitcoin Magazine" /></div>
-			<div class="foot-bot">
-				<span>© {year} Bitcoin Magazine · A BTC Inc company</span>
-				<span class="mono">Block {tip.toLocaleString('en-US')} · Concept redesign · demo data</span>
-			</div>
-		</div>
-	</footer>
+	<BmFooter {tip} {theme} {year} onsearch={() => (searchOpen = true)} ontheme={toggleTheme} onsection={goSection} />
 </div>
 
 <style>
@@ -1012,19 +999,6 @@
 	.mail li { counter-increment: m; display: grid; grid-template-columns: 22px 1fr; font: 500 16px/1.3 var(--serif); }
 	.mail li::before { content: counter(m) '.'; font: 600 12px/1.6 var(--mono); color: var(--accent-text); }
 
-	/* ============================================================
-	   FOOTER
-	   ============================================================ */
-	.foot { border-top: 1px solid var(--line); padding: 64px 0 28px; background: var(--bg2); transition: background-color .4s ease; }
-	.foot-cols { display: grid; grid-template-columns: repeat(4, 1fr); gap: 32px; }
-	.fc { display: flex; flex-direction: column; gap: 11px; }
-	.fc h2 { font: 700 10.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 6px; }
-	.fc a { font-size: 14px; color: var(--fg2); width: fit-content; transition: color .2s; }
-	.fc a:hover { color: var(--fg); }
-	.foot-mark { margin: 72px 0 26px; }
-	.foot-mark :global(svg) { width: 100%; height: auto; color: var(--fg); opacity: .94; }
-	.foot-bot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding-top: 20px; font-size: 11.5px; color: var(--muted); }
-
 	/* live arrivals, flash, new badges */
 	.queued { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin-top: 14px; padding: 12px; border-radius: 999px; border: none; background: var(--accent); color: var(--on-accent); font: 700 12px/1 var(--sans); letter-spacing: .04em; cursor: pointer; box-shadow: 0 14px 34px -16px var(--accent); animation: drop .5s cubic-bezier(.2,1.4,.4,1); }
 	.queued i { width: 7px; height: 7px; border-radius: 50%; background: var(--on-accent); animation: blink 1.2s ease-in-out infinite; }
@@ -1048,8 +1022,6 @@
 	   ============================================================ */
 	.bm.js :global([data-reveal]) { opacity: 0; transform: translateY(28px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
 	.bm.js :global([data-reveal].in) { opacity: 1; transform: none; }
-	.bm.js .foot-mark[data-reveal] { opacity: 1; transform: none; clip-path: inset(0 100% 0 0); transition: clip-path 1.4s cubic-bezier(.7,0,.2,1); }
-	.bm.js .foot-mark[data-reveal]:global(.in) { clip-path: inset(0 0 0 0); }
 
 	/* ============================================================
 	   RESPONSIVE
@@ -1124,7 +1096,6 @@
 		.ev-count { gap: 14px; }
 		.ev-count b { font-size: 30px; }
 		.ar-head { grid-template-columns: 1fr; gap: 20px; }
-		.foot-cols { grid-template-columns: 1fr 1fr; }
 		.bar-px { display: none; }
 		.nl-form { flex-direction: column; border-radius: 14px; }
 		.nl-form input { padding: 12px; }
