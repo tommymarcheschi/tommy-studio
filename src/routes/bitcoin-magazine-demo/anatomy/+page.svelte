@@ -19,6 +19,7 @@
 	import { onMount, flushSync } from 'svelte';
 	import BmLogo from '$lib/bm/BmLogo.svelte';
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
+	import BmFooter from '$lib/bm/BmFooter.svelte';
 	import { TIP_HEIGHT, HALVING_TO } from '$lib/bm/data';
 	import { chapters, headerFields, glossary } from '$lib/bm/anatomy';
 
@@ -165,7 +166,7 @@
 	{@html `<script>try{var t=localStorage.getItem('bm-theme');if(t)document.documentElement.dataset.bmTheme=t}catch(e){}</script>`}
 </svelte:head>
 
-<div class="an" class:js>
+<div class="an" id="top" class:js>
 	<a class="skip" href="#main">Skip to content</a>
 
 	<header class="top">
@@ -330,12 +331,7 @@
 		</section>
 	</main>
 
-	<footer class="foot">
-		<div class="wrap foot-in">
-			<span>© 2026 Bitcoin Magazine · A BTC Inc company</span>
-			<span class="mono">Block {tip.toLocaleString('en-US')} · Concept redesign · demo data</span>
-		</div>
-	</footer>
+	<BmFooter {tip} {theme} year={2026} home="/bitcoin-magazine-demo" ontheme={toggleTheme} />
 </div>
 
 <style>
@@ -514,8 +510,6 @@
 	.outro b { font: 500 clamp(26px, 2.8vw, 40px)/1.05 var(--serif); letter-spacing: -0.02em; }
 	.outro p span { font-size: 14.5px; color: var(--fg2); }
 
-	.foot { border-top: 1px solid var(--line); background: var(--bg2); padding: 24px 0; transition: background-color .4s ease; }
-	.foot-in { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); }
 
 	/* scroll reveal — content is visible without JS */
 	.an.js :global([data-reveal]) { opacity: 0; transform: translateY(26px); transition: opacity .9s var(--ease), transform .9s var(--ease); }

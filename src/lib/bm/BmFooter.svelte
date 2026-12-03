@@ -16,6 +16,7 @@
 		tip,
 		theme = 'ink',
 		year = new Date().getFullYear(),
+		home = '',
 		onsearch,
 		ontheme,
 		onsection
@@ -23,6 +24,8 @@
 		tip: number;
 		theme?: Theme;
 		year?: number;
+		/** path of the homepage when the footer sits on another page, so section links lead back to it */
+		home?: string;
 		onsearch?: () => void;
 		ontheme?: (e: MouseEvent) => void;
 		/** lets the host page turn a section link into a filter instead of a jump */
@@ -64,6 +67,7 @@
 				{ t: 'Guides', href: `${BM}/guides` },
 				{ t: 'Glossary', href: `${BM}/bitcoin-glossary` },
 				{ t: 'The Chain', href: '#chain', note: 'Live' },
+				{ t: 'Bitcoin’s anatomy', href: '/bitcoin-magazine-demo/anatomy' },
 				{ t: 'Bitcoin Magazine Pro', href: 'https://www.bitcoinmagazinepro.com/' }
 			]
 		},
@@ -133,6 +137,8 @@
 	];
 
 	const ext = (href: string) => /^https?:/.test(href);
+	// homepage anchors resolve against `home` when the footer is on another page
+	const to = (href: string) => (href.startsWith('#') && href !== '#privacy-choices' ? home + href : href);
 	const attrs = (href: string) => (ext(href) ? { target: '_blank', rel: 'noopener' } : {});
 </script>
 
@@ -142,11 +148,13 @@
 		<div class="f-head">
 			<p class="f-line" id="foot-h">The first Bitcoin publication. <em>In print and on chain since 2012.</em></p>
 			<div class="f-acts">
-				<a class="f-cta" href="#newsletter">Subscribe free</a>
-				<button class="f-btn" type="button" onclick={() => onsearch?.()}>
-					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-					Search
-				</button>
+				<a class="f-cta" href={to('#newsletter')}>Subscribe free</a>
+				{#if onsearch}
+					<button class="f-btn" type="button" onclick={() => onsearch?.()}>
+						<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+						Search
+					</button>
+				{/if}
 				<button class="f-btn" type="button" onclick={(e) => ontheme?.(e)} aria-pressed={theme === 'paper'} aria-label="Switch to {theme === 'ink' ? 'Paper' : 'Ink'} theme">
 					<span class="tg" aria-hidden="true"><i></i></span>
 					{theme === 'ink' ? 'Ink' : 'Paper'}
@@ -162,7 +170,7 @@
 					<ul aria-labelledby="fg-{gi}">
 						{#each g.links as l}
 							<li>
-								<a href={l.href} {...attrs(l.href)} class:ext={ext(l.href)} onclick={l.sec ? (e) => onsection?.(e, l.sec!) : undefined}>
+								<a href={to(l.href)} {...attrs(l.href)} class:ext={ext(l.href)} onclick={l.sec ? (e) => onsection?.(e, l.sec!) : undefined}>
 									<span class="lt">{l.t}</span>{#if l.note}<span class="note" class:live={l.note === 'Live'}>{l.note}</span>{/if}
 								</a>
 							</li>
@@ -197,7 +205,7 @@
 				<ul class="net">
 					{#each network as n}
 						<li>
-							<a href={n.href} {...attrs(n.href)} aria-current={n.here ? 'page' : undefined} class:here={n.here}>
+							<a href={to(n.href)} {...attrs(n.href)} aria-current={n.here ? 'page' : undefined} class:here={n.here}>
 								<span class="n-t">{n.t}</span>
 								<span class="n-d">{n.d}</span>
 								<span class="n-a" aria-hidden="true">{n.here ? '●' : '↗'}</span>
@@ -215,7 +223,7 @@
 		</section>
 
 		<!-- E. the wordmark -->
-		<a class="f-mark" href="#top" aria-label="Bitcoin Magazine — back to top" data-reveal="wipe"><BmLogo label="" /></a>
+		<a class="f-mark" href={home || '#top'} aria-label={home ? 'Bitcoin Magazine — home' : 'Bitcoin Magazine — back to top'} data-reveal="wipe"><BmLogo label="" /></a>
 
 		<!-- F. legal + colophon -->
 		<div class="f-legal">
@@ -314,9 +322,9 @@
 	.f-mark :global(svg) { display: block; width: 100%; height: auto; color: var(--fg); }
 	/* wipe-in: the clip sits on the svg, not the observed link — a fully
 	   clipped element never reports as intersecting, so it would never reveal */
-	:global(.bm.js) .f-mark[data-reveal] { opacity: 1; transform: none; }
-	:global(.bm.js) .f-mark[data-reveal] :global(svg) { clip-path: inset(0 100% 0 0); transition: clip-path 1.4s cubic-bezier(.7,0,.2,1); }
-	:global(.bm.js) .f-mark[data-reveal]:global(.in) :global(svg) { clip-path: inset(0 0 0 0); }
+	:global(.js) .foot .f-mark[data-reveal] { opacity: 1; transform: none; }
+	:global(.js) .foot .f-mark[data-reveal] :global(svg) { clip-path: inset(0 100% 0 0); transition: clip-path 1.4s cubic-bezier(.7,0,.2,1); }
+	:global(.js) .foot .f-mark[data-reveal]:global(.in) :global(svg) { clip-path: inset(0 0 0 0); }
 
 	/* ---------- F. legal ---------- */
 	.f-legal { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'copy lg' 'colo totop'; align-items: center; gap: 2px 32px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 12px; color: var(--muted); }
@@ -372,7 +380,7 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.foot *, .foot *::before, .foot *::after { transition: none !important; }
-		:global(.bm.js) .f-mark[data-reveal] :global(svg) { clip-path: none; }
+		:global(.js) .foot .f-mark[data-reveal] :global(svg) { clip-path: none; }
 	}
 	@media print {
 		.f-acts, .f-follow, .totop { display: none; }
