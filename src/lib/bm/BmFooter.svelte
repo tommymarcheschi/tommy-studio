@@ -142,12 +142,23 @@
 	   The canvas is masked to the logo's own shape, so everything it draws
 	   stays inside the letters. It draws two things:
 	   • a curtain in the footer's colour over whatever is not yet "decoded"
-	   • falling hex glyphs (block hashes, in brand orange)
+	   • falling glyphs, in brand orange. Every character is real chain data:
+	     each column reads down an actual block hash, merkle root or txid
 	   At rest a few faint drops trickle through the outline. On hover each
 	   column gets a drop whose head writes the solid logo in behind it,
 	   spreading from the pointer; on leave another pass erases it. A new
 	   block on the chain sends one bright wave across. */
-	const GLYPHS = '0123456789abcdef0123456789abcdef₿';
+	// What the rain is made of. These ship with the page so it works offline;
+	// on first view the ten most recent blocks are fetched and join the pool.
+	const CHAIN: string[] = [
+		'000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f', // genesis block hash
+		'4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b', // genesis merkle root (the first coinbase)
+		'00000000839a8e6886ab5951d76f411475428afc90947ee320161bbf18eb6048', // block 1
+		'f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16', // first transaction: Satoshi to Hal Finney, block 170
+		'a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d', // the 10,000 BTC pizza
+		'The Times 03/Jan/2009 Chancellor on brink of second bailout for banks ' // the message in the genesis coinbase
+	];
+	const BLOCKS_API = 'https://mempool.space/api/blocks'; // public, no key; returns the 10 latest blocks
 	type Drop = { y: number; v: number; kind: 'amb' | 'dec' | 'era' | 'blk'; wait: number; on?: boolean };
 	let cv = $state<HTMLCanvasElement | null>(null);
 	let flEl = $state<HTMLElement | null>(null);
@@ -169,10 +180,13 @@
 
 		let W = 0, H = 0, cw = 0, ch = 0, cols = 0, rows = 0, n = 0;
 		let a = new Float32Array(0), b = new Float32Array(0); // decoded span per column, in rows: [a, b)
-		let grid: string[][] = [], drops: Drop[][] = [];
+		let src: string[] = [], off: number[] = [], drops: Drop[][] = [];
+		const pool = CHAIN.slice();
 		let bg = '#111113', fg = '#f3eee5', ac = '#f7931a';
 		const rnd = Math.random;
-		const glyph = () => GLYPHS[(rnd() * GLYPHS.length) | 0];
+		// a column reads one real string top to bottom, from a random starting character
+		const pick = (c: number) => { src[c] = pool[(rnd() * pool.length) | 0]; off[c] = (rnd() * src[c].length) | 0; };
+		const glyph = (c: number, r: number) => src[c][(r + off[c]) % src[c].length];
 		const colors = () => {
 			const cs = getComputedStyle(el);
 			bg = cs.getPropertyValue('--bg2').trim() || bg;
@@ -190,7 +204,7 @@
 			rows = Math.ceil(H / ch);
 			a = new Float32Array(cols);
 			b = new Float32Array(cols).fill(lit ? rows : 0);
-			grid = Array.from({ length: cols }, () => Array.from({ length: rows }, glyph));
+			for (let c = 0; c < cols; c++) pick(c);
 			drops = Array.from({ length: cols }, () => []);
 			colors();
 			draw();
@@ -210,6 +224,7 @@
 					if (d.wait > 0) { d.wait--; continue; }
 					if (!d.on) {
 						d.on = true;
+						if (!list.some((x) => x !== d && x.on)) pick(c); // idle column → next hash
 						if (d.kind === 'dec') {
 							if (a[c] <= 0 && b[c] >= rows) d.kind = 'amb'; // already solid
 							else { a[c] = 0; b[c] = 0; }
@@ -223,7 +238,6 @@
 					}
 					if (d.y - 12 > rows) list.splice(i, 1);
 				}
-				if (rnd() < 0.25) grid[c][(rnd() * rows) | 0] = glyph();
 			}
 		}
 
@@ -253,7 +267,7 @@
 						const solid = r >= lo && r < hi; // over the decoded logo → etch it dark
 						ctx!.globalAlpha = (1 - k / trail) * gain * (solid ? 0.55 : 1);
 						ctx!.fillStyle = solid ? bg : k === 0 ? fg : ac;
-						ctx!.fillText(grid[c][r], c * cw + cw / 2, r * ch + ch * 0.08);
+						ctx!.fillText(glyph(c, r), c * cw + cw / 2, r * ch + ch * 0.08);
 					}
 				}
 			}
@@ -285,7 +299,17 @@
 		};
 
 		// 20 steps a second, and only while the logo is on screen
-		let raf = 0, last = 0, seen = false;
+		let raf = 0, last = 0, seen = false, asked = false;
+		const live10 = () => {
+			asked = true;
+			fetch(BLOCKS_API)
+				.then((r) => (r.ok ? r.json() : []))
+				.then((bs: { id?: string; merkle_root?: string }[]) => {
+					const hex = /^[0-9a-f]{64}$/;
+					for (const k of bs) for (const v of [k.id, k.merkle_root]) if (v && hex.test(v)) pool.push(v);
+				})
+				.catch(() => { /* offline or blocked: the built-in set carries on */ });
+		};
 		const loop = (t: number) => {
 			raf = requestAnimationFrame(loop);
 			if (!seen || t - last < 50) return;
@@ -293,7 +317,10 @@
 			step();
 			draw();
 		};
-		const io = new IntersectionObserver((es) => (seen = es[es.length - 1].isIntersecting), { rootMargin: '80px' });
+		const io = new IntersectionObserver((es) => {
+			seen = es[es.length - 1].isIntersecting;
+			if (seen && !asked) live10();
+		}, { rootMargin: '80px' });
 		const ro = new ResizeObserver(size);
 		io.observe(el);
 		ro.observe(el);
