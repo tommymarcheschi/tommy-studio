@@ -9,6 +9,7 @@
 	   F. legal + colophon
 	   Inherits the page's theme tokens (--bg, --fg, --accent …).
 	   ============================================================ */
+	import { onMount } from 'svelte';
 	import BmLogo from './BmLogo.svelte';
 
 	type Theme = 'ink' | 'paper';
@@ -136,14 +137,214 @@
 		{ t: 'Your privacy choices', href: '#privacy-choices' }
 	];
 
-	// the wordmark rests as an outline; the fill spills in from wherever the
-	// pointer crosses its edge, and drains back toward wherever it leaves
-	function spill(e: PointerEvent) {
-		const el = e.currentTarget as HTMLElement;
-		const r = el.getBoundingClientRect();
-		el.style.setProperty('--x', `${(((e.clientX - r.left) / r.width) * 100).toFixed(1)}%`);
-		el.style.setProperty('--y', `${(((e.clientY - r.top) / r.height) * 100).toFixed(1)}%`);
+	/* ---------- the wordmark: an outline with code raining through it ----------
+	   Layers, bottom to top: the solid logo, a canvas, the outline.
+	   The canvas is masked to the logo's own shape, so everything it draws
+	   stays inside the letters. It draws two things:
+	   • a curtain in the footer's colour over whatever is not yet "decoded"
+	   • falling glyphs, in brand orange. Every character is real chain data:
+	     each column reads down an actual block hash, merkle root or txid
+	   At rest a few faint drops trickle through the outline. On hover each
+	   column gets a drop whose head writes the solid logo in behind it,
+	   spreading from the pointer; on leave another pass erases it. A new
+	   block on the chain sends one bright wave across. */
+	// What the rain is made of. These ship with the page so it works offline;
+	// on first view the ten most recent blocks are fetched and join the pool.
+	const CHAIN: string[] = [
+		'000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f', // genesis block hash
+		'4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b', // genesis merkle root (the first coinbase)
+		'00000000839a8e6886ab5951d76f411475428afc90947ee320161bbf18eb6048', // block 1
+		'f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16', // first transaction: Satoshi to Hal Finney, block 170
+		'a1075db55d416d3ca199f55b6084e2115b9345e16c5cf302fc80e9d5fbf5d48d', // the 10,000 BTC pizza
+		'The Times 03/Jan/2009 Chancellor on brink of second bailout for banks ' // the message in the genesis coinbase
+	];
+	const BLOCKS_API = 'https://mempool.space/api/blocks'; // public, no key; returns the 10 latest blocks
+	type Drop = { y: number; v: number; kind: 'amb' | 'dec' | 'era' | 'blk'; wait: number; on?: boolean };
+	let cv = $state<HTMLCanvasElement | null>(null);
+	let flEl = $state<HTMLElement | null>(null);
+	let live = $state(false); // canvas is running (off with reduced motion or no 2d context)
+	let lit = $state(false);
+	let rain: { enter(x: number): void; leave(x: number): void; stir(x: number): void; block(): void } | null = null;
+
+	onMount(() => {
+		const el = cv, ctx = el?.getContext('2d');
+		if (!el || !ctx || !flEl || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+		// mask the canvas with the logo artwork itself
+		const svg = flEl.querySelector('svg');
+		if (svg) {
+			const uri = `url("data:image/svg+xml,${encodeURIComponent(new XMLSerializer().serializeToString(svg))}")`;
+			el.style.setProperty('-webkit-mask-image', uri);
+			el.style.setProperty('mask-image', uri);
+		}
+
+		let W = 0, H = 0, cw = 0, ch = 0, cols = 0, rows = 0, n = 0;
+		let a = new Float32Array(0), b = new Float32Array(0); // decoded span per column, in rows: [a, b)
+		let src: string[] = [], off: number[] = [], drops: Drop[][] = [];
+		const pool = CHAIN.slice();
+		let bg = '#111113', fg = '#f3eee5', ac = '#f7931a';
+		const rnd = Math.random;
+		// a column reads one real string top to bottom, from a random starting character
+		const pick = (c: number) => { src[c] = pool[(rnd() * pool.length) | 0]; off[c] = (rnd() * src[c].length) | 0; };
+		const glyph = (c: number, r: number) => src[c][(r + off[c]) % src[c].length];
+		const colors = () => {
+			const cs = getComputedStyle(el);
+			bg = cs.getPropertyValue('--bg2').trim() || bg;
+			fg = cs.getPropertyValue('--fg').trim() || fg;
+			ac = cs.getPropertyValue('--accent').trim() || ac;
+		};
+		const size = () => {
+			const r = el.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+			if (!r.width) return;
+			W = el.width = Math.round(r.width * dpr);
+			H = el.height = Math.round(r.height * dpr);
+			cw = Math.max(Math.round(7 * dpr), Math.round(W / 100)); // whole device pixels → no seams
+			ch = Math.round(cw * 1.2);
+			cols = Math.ceil(W / cw);
+			rows = Math.ceil(H / ch);
+			a = new Float32Array(cols);
+			b = new Float32Array(cols).fill(lit ? rows : 0);
+			for (let c = 0; c < cols; c++) pick(c);
+			drops = Array.from({ length: cols }, () => []);
+			colors();
+			draw();
+		};
+		const col = (clientX: number) => {
+			const r = el.getBoundingClientRect();
+			return Math.max(0, Math.min(cols - 1, Math.floor(((clientX - r.left) / r.width) * cols)));
+		};
+
+		function step() {
+			if (++n % 20 === 0) colors();
+			for (let c = 0; c < cols; c++) {
+				const list = drops[c];
+				if (list.length < 2 && rnd() < (lit ? 0.03 : 0.014)) list.push({ y: -rnd() * 3, v: 0.4 + rnd() * 0.5, kind: 'amb', wait: 0 });
+				for (let i = list.length - 1; i >= 0; i--) {
+					const d = list[i];
+					if (d.wait > 0) { d.wait--; continue; }
+					if (!d.on) {
+						d.on = true;
+						if (!list.some((x) => x !== d && x.on)) pick(c); // idle column → next hash
+						if (d.kind === 'dec') {
+							if (a[c] <= 0 && b[c] >= rows) d.kind = 'amb'; // already solid
+							else { a[c] = 0; b[c] = 0; }
+						} else if (d.kind === 'era') d.y = a[c];
+					}
+					d.y += d.v;
+					if (d.kind === 'dec') b[c] = Math.max(b[c], Math.min(rows, d.y));
+					else if (d.kind === 'era') {
+						a[c] = Math.max(a[c], Math.min(rows, d.y));
+						if (a[c] >= b[c]) { a[c] = 0; b[c] = 0; }
+					}
+					if (d.y - 12 > rows) list.splice(i, 1);
+				}
+			}
+		}
+
+		function draw() {
+			ctx!.clearRect(0, 0, W, H);
+			// curtain
+			ctx!.globalAlpha = 1;
+			ctx!.fillStyle = bg;
+			for (let c = 0; c < cols; c++) {
+				const top = Math.floor(a[c]) * ch, bot = Math.floor(b[c]) * ch;
+				if (top > 0) ctx!.fillRect(c * cw, 0, cw, top);
+				if (bot < H) ctx!.fillRect(c * cw, bot, cw, H - bot);
+			}
+			// rain
+			ctx!.font = `600 ${Math.round(cw * 1.05)}px 'JetBrains Mono', ui-monospace, Menlo, monospace`;
+			ctx!.textAlign = 'center';
+			ctx!.textBaseline = 'top';
+			for (let c = 0; c < cols; c++) {
+				const lo = Math.floor(a[c]), hi = Math.floor(b[c]);
+				for (const d of drops[c]) {
+					if (d.wait > 0) continue;
+					const head = Math.floor(d.y), trail = d.kind === 'amb' ? 7 : 11;
+					const gain = d.kind === 'amb' ? (lit ? 0.75 : 0.5) : 1;
+					for (let k = 0; k < trail; k++) {
+						const r = head - k;
+						if (r < 0 || r >= rows) continue;
+						const solid = r >= lo && r < hi; // over the decoded logo → etch it dark
+						ctx!.globalAlpha = (1 - k / trail) * gain * (solid ? 0.55 : 1);
+						ctx!.fillStyle = solid ? bg : k === 0 ? fg : ac;
+						ctx!.fillText(glyph(c, r), c * cw + cw / 2, r * ch + ch * 0.08);
+					}
+				}
+			}
+		}
+
+		rain = {
+			enter(x) {
+				const cx = col(x);
+				for (let c = 0; c < cols; c++) {
+					drops[c] = drops[c].filter((d) => d.kind === 'amb' || d.kind === 'blk');
+					drops[c].push({ y: -1, v: 0.9 + rnd() * 0.9, kind: 'dec', wait: Math.abs(c - cx) * 0.3 + rnd() * 7 });
+				}
+			},
+			leave(x) {
+				const cx = col(x), far = Math.max(cx, cols - cx);
+				for (let c = 0; c < cols; c++) {
+					drops[c] = drops[c].filter((d) => d.kind === 'amb' || d.kind === 'blk');
+					if (b[c] > a[c]) drops[c].push({ y: 0, v: 0.9 + rnd() * 0.9, kind: 'era', wait: (far - Math.abs(c - cx)) * 0.22 + rnd() * 7 });
+				}
+			},
+			stir(x) {
+				const cx = col(x);
+				for (let c = Math.max(0, cx - 1); c <= Math.min(cols - 1, cx + 1); c++)
+					if (drops[c].length < 3 && rnd() < 0.35) drops[c].push({ y: -rnd() * 2, v: 0.8 + rnd() * 0.6, kind: 'amb', wait: 0 });
+			},
+			block() {
+				for (let c = 0; c < cols; c++) drops[c].push({ y: -rnd() * 2, v: 1.5 + rnd() * 0.4, kind: 'blk', wait: c * 0.22 });
+			}
+		};
+
+		// 20 steps a second, and only while the logo is on screen
+		let raf = 0, last = 0, seen = false, asked = false;
+		const live10 = () => {
+			asked = true;
+			fetch(BLOCKS_API)
+				.then((r) => (r.ok ? r.json() : []))
+				.then((bs: { id?: string; merkle_root?: string }[]) => {
+					const hex = /^[0-9a-f]{64}$/;
+					for (const k of bs) for (const v of [k.id, k.merkle_root]) if (v && hex.test(v)) pool.push(v);
+				})
+				.catch(() => { /* offline or blocked: the built-in set carries on */ });
+		};
+		const loop = (t: number) => {
+			raf = requestAnimationFrame(loop);
+			if (!seen || t - last < 50) return;
+			last = t;
+			step();
+			draw();
+		};
+		const io = new IntersectionObserver((es) => {
+			seen = es[es.length - 1].isIntersecting;
+			if (seen && !asked) live10();
+		}, { rootMargin: '80px' });
+		const ro = new ResizeObserver(size);
+		io.observe(el);
+		ro.observe(el);
+		size();
+		live = true;
+		raf = requestAnimationFrame(loop);
+		return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); rain = null; };
+	});
+
+	function light(e: PointerEvent | FocusEvent, on: boolean) {
+		if (on === lit) return;
+		lit = on;
+		const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+		const x = 'clientX' in e && e.clientX ? e.clientX : r.left + r.width / 2;
+		if (on) rain?.enter(x); else rain?.leave(x);
 	}
+
+	// a block arrived → one bright wave of rain
+	let lastTip: number | null = null;
+	$effect(() => {
+		const t = tip;
+		if (lastTip !== null && t !== lastTip) rain?.block();
+		lastTip = t;
+	});
 
 	const ext = (href: string) => /^https?:/.test(href);
 	// homepage anchors resolve against `home` when the footer is on another page
@@ -232,10 +433,18 @@
 		</section>
 
 		<!-- E. the wordmark -->
-		<a class="f-mark" href={home || '#top'} aria-label={home ? 'Bitcoin Magazine — home' : 'Bitcoin Magazine — back to top'} data-reveal="wipe" onpointerenter={spill} onpointerleave={spill} onpointerdown={spill}>
+		<a
+			class="f-mark" class:lit class:live href={home || '#top'}
+			aria-label={home ? 'Bitcoin Magazine — home' : 'Bitcoin Magazine — back to top'}
+			data-reveal="wipe"
+			onpointerenter={(e) => light(e, true)} onpointerleave={(e) => light(e, false)} onpointercancel={(e) => light(e, false)}
+			onpointermove={(e) => rain?.stir(e.clientX)}
+			onfocus={(e) => light(e, true)} onblur={(e) => light(e, false)}
+		>
 			<span class="mk">
+				<span class="fl" aria-hidden="true" bind:this={flEl}><BmLogo label="" /></span>
+				<canvas class="rain" aria-hidden="true" bind:this={cv}></canvas>
 				<span class="ol"><BmLogo label="" /></span>
-				<span class="fl" aria-hidden="true"><BmLogo label="" /></span>
 			</span>
 		</a>
 
@@ -339,9 +548,13 @@
 	/* outline: same artwork, fills knocked out, hairline strokes that ignore the svg's scale */
 	.ol :global(path), .ol :global(rect) { fill: transparent !important; stroke: var(--fg); stroke-width: 1.25px; vector-effect: non-scaling-stroke; opacity: .7; }
 	.ol :global([style*='logo-accent']) { stroke: var(--accent); opacity: 1; }
-	/* fill: the solid logo on top, revealed through a circle that grows from the pointer */
-	.fl { position: absolute; inset: 0; clip-path: circle(0% at var(--x, 50%) var(--y, 50%)); transition: clip-path .75s cubic-bezier(.7, 0, .2, 1); }
-	.f-mark:hover .fl, .f-mark:focus-visible .fl, .f-mark:active .fl { clip-path: circle(145% at var(--x, 50%) var(--y, 50%)); }
+	.ol { position: absolute; inset: 0; }
+	/* the solid logo stays hidden until the canvas is live and can curtain it;
+	   without the canvas (reduced motion) hover simply swaps outline for solid */
+	.fl { visibility: hidden; }
+	.f-mark.live .fl, .f-mark.lit .fl { visibility: visible; }
+	.rain { position: absolute; inset: 0; width: 100%; height: 100%; display: none; -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
+	.f-mark.live .rain { display: block; }
 	/* wipe-in on scroll: the clip sits on the inner wrapper, not the observed link —
 	   a fully clipped element never reports as intersecting, so it would never reveal */
 	:global(.js) .foot .f-mark[data-reveal] { opacity: 1; transform: none; }
@@ -402,7 +615,7 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.foot *, .foot *::before, .foot *::after { transition: none !important; }
+		.foot *, .foot *::before, .foot *::after { transition: none !important; animation: none !important; }
 		:global(.js) .foot .f-mark[data-reveal] .mk { clip-path: none; }
 	}
 	@media print {
