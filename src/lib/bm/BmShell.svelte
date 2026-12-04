@@ -12,7 +12,9 @@
 	   on the magazine side the ⌘K / "/" search. A page that marks an
 	   element with data-read gets a reading-progress line.
 	   ============================================================ */
-	import { onMount, flushSync, type Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
+	import '$lib/bm/tokens.css';
+	import { THEME_BOOT, restoreTheme, saveTheme, themeWipe } from '$lib/bm/theme';
 	import BmLogo from './BmLogo.svelte';
 	import BmFooter from './BmFooter.svelte';
 	import SearchPalette from './SearchPalette.svelte';
@@ -77,29 +79,12 @@
 	let reduced = false;
 	function applyTheme() {
 		theme = theme === 'ink' ? 'paper' : 'ink';
-		document.documentElement.dataset.bmTheme = theme;
-		try { localStorage.setItem('bm-theme', theme); } catch { /* private mode */ }
+		saveTheme(theme);
 	}
-	function toggleTheme(e: MouseEvent) {
-		const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> } };
-		if (!doc.startViewTransition || reduced) return applyTheme();
-		const x = e.clientX || innerWidth - 60, y = e.clientY || 24;
-		const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-		const html = document.documentElement;
-		html.classList.add('bm-vt');
-		const vt = doc.startViewTransition(() => flushSync(applyTheme));
-		vt.ready.then(() => {
-			html.animate(
-				{ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
-				{ duration: 750, easing: 'cubic-bezier(.7,0,.2,1)', pseudoElement: '::view-transition-new(root)' }
-			);
-		}).catch(() => {});
-		vt.finished.finally(() => html.classList.remove('bm-vt'));
-	}
+	const toggleTheme = (e: MouseEvent) => themeWipe(e, reduced, applyTheme);
 	onMount(() => {
-		let stored = document.documentElement.dataset.bmTheme;
-		try { stored ??= localStorage.getItem('bm-theme') ?? undefined; } catch { /* private mode */ }
-		if (stored === 'paper' || stored === 'ink') { theme = stored; document.documentElement.dataset.bmTheme = stored; }
+		const stored = restoreTheme();
+		if (stored) theme = stored;
 		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 		let raf = 0;
@@ -138,7 +123,7 @@
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
 	<!-- apply the remembered theme before first paint (no flash) -->
-	{@html `<script>try{var t=localStorage.getItem('bm-theme');if(t)document.documentElement.dataset.bmTheme=t}catch(e){}</script>`}
+	{@html THEME_BOOT}
 </svelte:head>
 
 <svelte:window onkeydown={onKey} />
@@ -226,38 +211,8 @@
 </div>
 
 <style>
-	/* ============================================================
-	   TOKENS — the magazine's Ink (default) and Paper themes
-	   ============================================================ */
-	.bm {
-		--bg: #0c0c0d; --bg2: #111113; --card: #151517;
-		--fg: #f3eee5; --fg2: #bdb8ae; --muted: #8a867f;
-		--line: #242428; --line2: #36363c; --chip: rgba(255, 255, 255, 0.06);
-		--accent: #f7931a; --accent-text: #f7931a; --on-accent: #1a1206;
-		--up: #3ecf8e; --down: #ff5a4d;
-		--plate: #ece6da; /* the cream card every product photograph sits on */
-		--serif: 'EB Garamond', Georgia, serif;
-		--sans: 'Montserrat', system-ui, sans-serif;
-		--mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-		--max: 1360px; --gut: 32px;
-		--ease: cubic-bezier(.2, .7, .2, 1);
-		background: var(--bg); color: var(--fg);
-		font-family: var(--sans); min-height: 100vh; overflow-x: clip;
-		transition: background-color .4s ease, color .4s ease;
-	}
-	:global(html[data-bm-theme='paper']) .bm {
-		--bg: #f2ede3; --bg2: #ebe4d6; --card: #f9f6f0;
-		--fg: #15130f; --fg2: #4a463f; --muted: #6f695f;
-		--line: #d8cfbf; --line2: #c4baa8; --chip: rgba(21, 19, 15, 0.06);
-		--accent: #f08a10; --accent-text: #a64e00; --on-accent: #1a1206;
-		--up: #0d7f4b; --down: #c32f27;
-		--plate: #fbf9f4;
-	}
-	:global(html[data-bm-theme='paper']) { color-scheme: light; }
-	:global(::view-transition-old(root)), :global(::view-transition-new(root)) { animation: none; mix-blend-mode: normal; }
-	:global(html.bm-vt .bm), :global(html.bm-vt .bm *) { transition: none !important; }
-	:global(html:has(.bm)) { background: #0c0c0d; scroll-padding-top: 80px; }
-	:global(html[data-bm-theme='paper']:has(.bm)) { background: #f2ede3; }
+	/* tokens, Ink / Paper and the theme wipe: tokens.css (shared with the homepage and the store) */
+	:global(html:has(.bm)) { scroll-padding-top: 80px; }
 
 	/* ---------- shared by the pages rendered inside ---------- */
 	:global(.bm :where(*)) { box-sizing: border-box; }

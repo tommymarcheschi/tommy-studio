@@ -1,0 +1,42 @@
+/* ============================================================
+   Bitcoin Magazine (concept demo) — the one set of theme tokens.
+   The magazine homepage, the store, the article / section /
+   product pages (BmShell) and Bitcoin's anatomy all read these,
+   so the paper and its shop are one site: Ink by default, Paper
+   when html[data-bm-theme='paper'].
+   A page sets only what is its own (its --max and --gut, its
+   scroll-padding) on its root element: .bm, or .an for anatomy.
+   ============================================================ */
+.bm, .an {
+	--bg: #0c0c0d; --bg2: #111113; --card: #151517;
+	--fg: #f3eee5; --fg2: #bdb8ae; --muted: #8a867f;
+	--line: #242428; --line2: #36363c; --chip: rgba(255, 255, 255, 0.06);
+	--accent: #f7931a; --accent-text: #f7931a; --on-accent: #1a1206;
+	--up: #3ecf8e; --down: #ff5a4d;
+	--plate: #ece6da; /* the cream card every product photograph sits on */
+	--serif: 'EB Garamond', Georgia, serif;
+	--sans: 'Montserrat', system-ui, sans-serif;
+	--mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+	--max: 1360px; --gut: 32px;
+	--ease: cubic-bezier(.2, .7, .2, 1);
+	background: var(--bg); color: var(--fg);
+	font-family: var(--sans); min-height: 100vh; overflow-x: clip;
+	transition: background-color .4s ease, color .4s ease;
+}
+html[data-bm-theme='paper'] :is(.bm, .an) {
+	--bg: #f2ede3; --bg2: #ebe4d6; --card: #f9f6f0;
+	--fg: #15130f; --fg2: #4a463f; --muted: #6f695f;
+	--line: #d8cfbf; --line2: #c4baa8; --chip: rgba(21, 19, 15, 0.06);
+	--accent: #f08a10; --accent-text: #a64e00; --on-accent: #1a1206;
+	--up: #0d7f4b; --down: #c32f27;
+	--plate: #fbf9f4;
+}
+html[data-bm-theme='paper'] { color-scheme: light; }
+
+/* the page behind the paper (overscroll, and before the page paints) */
+html:has(.bm, .an) { background: #0c0c0d; }
+html[data-bm-theme='paper']:has(.bm, .an) { background: #f2ede3; }
+
+/* the Paper / Ink switch wipes across as a circle (see theme.ts) */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html.bm-vt :is(.bm, .an), html.bm-vt :is(.bm, .an) * { transition: none !important; }

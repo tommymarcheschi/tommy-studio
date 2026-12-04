@@ -16,7 +16,9 @@
 	   Content: src/lib/bm/anatomy.ts. Each article links to its page
 	   under /bitcoin-magazine-demo/article/.
 	   ============================================================ */
-	import { onMount, flushSync } from 'svelte';
+	import { onMount } from 'svelte';
+	import '$lib/bm/tokens.css';
+	import { THEME_BOOT, restoreTheme, saveTheme, themeWipe } from '$lib/bm/theme';
 	import BmLogo from '$lib/bm/BmLogo.svelte';
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
 	import BmFooter from '$lib/bm/BmFooter.svelte';
@@ -96,25 +98,9 @@
 	let theme = $state<'ink' | 'paper'>('ink');
 	function applyTheme() {
 		theme = theme === 'ink' ? 'paper' : 'ink';
-		document.documentElement.dataset.bmTheme = theme;
-		try { localStorage.setItem('bm-theme', theme); } catch { /* private mode */ }
+		saveTheme(theme);
 	}
-	function toggleTheme(e: MouseEvent) {
-		const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void>; finished: Promise<void> } };
-		if (!doc.startViewTransition || reduced) return applyTheme();
-		const x = e.clientX || innerWidth - 60, y = e.clientY || 24;
-		const r = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-		const html = document.documentElement;
-		html.classList.add('bm-vt');
-		const vt = doc.startViewTransition(() => flushSync(applyTheme));
-		vt.ready.then(() => {
-			html.animate(
-				{ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
-				{ duration: 750, easing: 'cubic-bezier(.7,0,.2,1)', pseudoElement: '::view-transition-new(root)' }
-			);
-		}).catch(() => {});
-		vt.finished.finally(() => html.classList.remove('bm-vt'));
-	}
+	const toggleTheme = (e: MouseEvent) => themeWipe(e, reduced, applyTheme);
 
 	// ---------- the specimen: which part of the block is under the pointer ----------
 	let part = $state<string | null>(null);
@@ -134,9 +120,8 @@
 	onMount(() => {
 		js = true;
 		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		let stored = document.documentElement.dataset.bmTheme;
-		try { stored ??= localStorage.getItem('bm-theme') ?? undefined; } catch { /* private mode */ }
-		if (stored === 'paper' || stored === 'ink') { theme = stored; document.documentElement.dataset.bmTheme = stored; }
+		const stored = restoreTheme();
+		if (stored) theme = stored;
 
 		const spy = new IntersectionObserver(
 			(es) => es.forEach((en) => { if (en.isIntersecting) active = en.target.id; }),
@@ -164,7 +149,7 @@
 	<title>Bitcoin’s Anatomy — How Bitcoin Works | Bitcoin Magazine</title>
 	<meta name="description" content="Blocks, the mempool, fees, mining, the halving and keys — how Bitcoin actually works, explained from the inside out by Bitcoin Magazine." />
 	<meta name="theme-color" content="#0c0c0d" />
-	{@html `<script>try{var t=localStorage.getItem('bm-theme');if(t)document.documentElement.dataset.bmTheme=t}catch(e){}</script>`}
+	{@html THEME_BOOT}
 </svelte:head>
 
 <div class="an" id="top" class:js>
@@ -336,33 +321,9 @@
 </div>
 
 <style>
-	/* tokens — identical to the homepage so shared components match */
-	.an {
-		--bg: #0c0c0d; --bg2: #111113; --card: #151517;
-		--fg: #f3eee5; --fg2: #bdb8ae; --muted: #8a867f;
-		--line: #242428; --line2: #36363c; --chip: rgba(255, 255, 255, 0.06);
-		--accent: #f7931a; --accent-text: #f7931a; --on-accent: #1a1206;
-		--up: #3ecf8e; --down: #ff5a4d;
-		--serif: 'EB Garamond', Georgia, serif;
-		--sans: 'Montserrat', system-ui, sans-serif;
-		--mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-		--max: 1240px; --gut: 32px;
-		--ease: cubic-bezier(.2, .7, .2, 1);
-		background: var(--bg); color: var(--fg); font-family: var(--sans); min-height: 100vh; overflow-x: clip;
-		transition: background-color .4s ease, color .4s ease;
-	}
-	:global(html[data-bm-theme='paper']) .an {
-		--bg: #f2ede3; --bg2: #ebe4d6; --card: #f9f6f0;
-		--fg: #15130f; --fg2: #4a463f; --muted: #6f695f;
-		--line: #d8cfbf; --line2: #c4baa8; --chip: rgba(21, 19, 15, 0.06);
-		--accent: #f08a10; --accent-text: #a64e00;
-		--up: #0d7f4b; --down: #c32f27;
-	}
-	:global(html[data-bm-theme='paper']) { color-scheme: light; }
-	:global(::view-transition-old(root)), :global(::view-transition-new(root)) { animation: none; mix-blend-mode: normal; }
-	:global(html.bm-vt .an), :global(html.bm-vt .an *) { transition: none !important; }
-	:global(html:has(.an)) { background: #0c0c0d; scroll-padding-top: 76px; scroll-behavior: smooth; }
-	:global(html[data-bm-theme='paper']:has(.an)) { background: #f2ede3; }
+	/* tokens, Ink / Paper and the theme wipe: src/lib/bm/tokens.css (shared with the rest of the paper) */
+	.an { --max: 1240px; }
+	:global(html:has(.an)) { scroll-padding-top: 76px; scroll-behavior: smooth; }
 
 	.an a { color: inherit; text-decoration: none; }
 	.an :global(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
