@@ -3,12 +3,14 @@
    Every headline on the homepage gets a slug and a page at
    /bitcoin-magazine-demo/article/[slug]. The headlines themselves
    stay in src/lib/bm/data.ts (the mock CMS feed); this file turns
-   them into full articles. The lead story has written sample copy;
-   the rest carry placeholder text until a CMS feeds them.
-   None of it is real reporting.
+   them into full articles. The written text is in
+   bm-article-copy.ts; an article with no entry there falls back
+   to placeholder text. The news is sample copy for a demo, not
+   real reporting.
    ============================================================ */
 import { lead, leadRelated, topStories, mostRead, river, incoming, opinion, fronts, TIP_HEIGHT, type Story } from '$lib/bm/data';
 import { chapters } from '$lib/bm/anatomy';
+import { COPY } from './bm-article-copy';
 
 export interface Article {
 	slug: string;
@@ -44,7 +46,16 @@ export const slugify = (t: string) =>
 // also run in full elsewhere ("…Leave Hut 8 Sites" / "…Leave Hut 8 Mining Sites").
 // Those are one story: the short form's slug points at the full article.
 const alias = new Map<string, string>();
-const stem = (slug: string) => slug.split('-').slice(0, 4).join('-');
+// short forms that reword the headline instead of trimming it
+const REWORDED: Record<string, string> = {
+	'bitcoin-core-31-0-rc-brings-faster-initial-block-download': 'bitcoin-core-31-0-release-candidate-lands-with-faster-initial-block-download'
+};
+// one headline is a short form of another when every word of it appears in the other
+const shortFormOf = (a: string, b: string) => {
+	const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+	const words = new Set(long.split('-'));
+	return short.split('-').every((w) => words.has(w));
+};
 /** Link for a homepage headline. Two lists carrying the same headline share one page. */
 export const articleHref = (title: string) => {
 	const slug = slugify(title);
@@ -104,24 +115,23 @@ const LEAD_BODY = [
 
 function build(): Article[] {
 	const seen = new Set<string>();
-	const stems = new Map<string, string>();
 	const out: Article[] = [];
 	let n = 0;
 	const add = (s: Pick<Story, 'title' | 'author' | 'ago' | 'cat'> & Partial<Story>, extra: Partial<Article> = {}) => {
 		const slug = slugify(s.title);
 		if (seen.has(slug)) return;
 		seen.add(slug);
-		const twin = stems.get(stem(slug));
+		const twin = REWORDED[slug] ?? out.find((o) => shortFormOf(o.slug, slug))?.slug;
 		if (twin) return void alias.set(slug, twin);
-		stems.set(stem(slug), slug);
 		const isLead = s.id === 'lead';
+		const copy = COPY[slug];
 		// product shots are square plates, not editorial photographs, so only real photos are used as heroes
 		const own = s.img?.startsWith('/b27/') ? { src: s.img, credit: s.credit ?? 'Photo: Bitcoin Magazine' } : undefined;
 		const hero = own ?? HEROES[n++ % HEROES.length];
 		out.push({
 			slug,
 			title: s.title,
-			dek: s.dek ?? 'Placeholder standfirst for this demo article. A real one would sum the story up in a sentence or two.',
+			dek: s.dek ?? copy?.dek ?? 'Placeholder standfirst for this demo article. A real one would sum the story up in a sentence or two.',
 			author: s.author,
 			...filed(s.ago),
 			cat: s.cat,
@@ -132,8 +142,8 @@ function build(): Article[] {
 			block: TIP_HEIGHT - Math.round(s.ago / 10),
 			hero: hero.src,
 			credit: hero.credit,
-			body: isLead ? LEAD_BODY : LOREM,
-			placeholder: !isLead,
+			body: isLead ? LEAD_BODY : (copy?.body ?? LOREM),
+			placeholder: !isLead && !copy,
 			...(isLead
 				? { chartAfter: 0, pull: { text: 'The reason arrived from an index committee rather than from the chain.', after: 3 } }
 				: {}),
