@@ -19,50 +19,11 @@
 	import BmFooter from '$lib/bm/BmFooter.svelte';
 	import { TIP_HEIGHT } from '$lib/bm/data';
 
-	import type { Product } from './types';
+	import { demo, BAG_KEY, amount, money, productHref, type Product, type BagLine } from '$lib/data/bm-store';
 
-	type Raw = Omit<Product, 'id'>;
-
-	const collectorsRaw: Raw[] = [
-		{ title: 'Bitcoin Magazine Issue #1 · CGC 9.8', price: '$4,999', cat: 'Collectibles', img: '/bmag/products/p9.webp', tag: 'CGC 9.8 · Graded' },
-		{ title: 'Bitcoin Magazine Issue 1', price: '$2,100', cat: 'Issues', img: '/bmag/products/p46.webp', tag: '2012 · Historic', blurb: 'The first issue ever printed. A genuine artifact of Bitcoin history.' },
-		{ title: '10th Anniversary Edition', price: '$249.99', cat: 'Issues', img: '/bmag/products/p8.webp', tag: 'Collector’s Edition' },
-		{ title: 'The Genesis Book · #1 Collector’s Package', price: '$5,000', cat: 'Books', img: '/bmag/products/p0.webp', tag: '#1 · Collector' },
-		{ title: 'Bitcoin War Bonds (2022) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p22.webp', tag: '#/256 · Limited' },
-		{ title: 'The Magician (2025) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p31.webp', tag: '#/256 · Limited' }
-	];
-
-	const catalogRaw: Raw[] = [
-		{ title: 'The Quantum Issue, #42', price: 'From $21', cat: 'Issues', img: '/bmag/products/p10.webp', tag: 'Current', options: [{ label: 'Standard', price: '$21' }, { label: 'Collector’s', price: '$49' }] },
-		{ title: 'The 2036 Issue, #41', price: 'From $29', cat: 'Issues', img: '/bmag/products/p13.webp', options: [{ label: 'Standard', price: '$29' }, { label: 'Collector’s', price: '$59' }] },
-		{ title: 'The Core Issue, #40', price: 'From $29', cat: 'Issues', img: '/bmag/products/p16.webp', options: [{ label: 'Standard', price: '$29' }, { label: 'Collector’s', price: '$59' }] },
-		{ title: 'The El Salvador Issue, #24', price: '$79.99', cat: 'Issues', img: '/bmag/products/p7.webp', tag: 'Historic' },
-		{ title: 'The Censorship Resistant Issue, #26', price: '$79.99', cat: 'Issues', img: '/bmag/products/p5.webp', tag: 'Historic' },
-		{ title: 'To The Moon Issue, #25', price: '$79.99', cat: 'Issues', img: '/bmag/products/p6.webp', tag: 'Historic' },
-		{ title: 'Annual Subscription', price: '$79', cat: 'Issues', img: '/bmag/products/p45.webp', tag: 'Print + digital' },
-		{ title: 'Collector’s Edition Subscription', price: '$155', cat: 'Issues', img: '/bmag/products/p42.webp', tag: 'Sealed copy' },
-		{ title: 'The Genesis Book', price: '$16.99', cat: 'Books', img: '/bmag/products/p35.webp' },
-		{ title: 'The Satoshi Papers', price: '$199.95', cat: 'Books', img: '/bmag/products/p32.webp' },
-		{ title: 'Bitcoin Is Venice', price: '$17.99', cat: 'Books', img: '/bmag/products/p44.webp' },
-		{ title: 'The Bitcoin Tao', price: '$145', cat: 'Books', img: '/bmag/products/p15.webp' },
-		{ title: 'The Philosophy of Bitcoin', price: '$17.99', cat: 'Books', img: '/bmag/products/p40.webp' },
-		{ title: 'Fiat Ruins Everything', price: '$17.99', cat: 'Books', img: '/bmag/products/p38.webp' },
-		{ title: 'A Progressive’s Case For Bitcoin', price: '$14.99', cat: 'Books', img: '/bmag/products/p23.webp' },
-		{ title: 'The Bitcoin-Dollar', price: '$15.99', cat: 'Books', img: '/bmag/products/p37.webp' },
-		{ title: 'FAKEGENESIS (2022) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p24.webp', tag: '#/256 · Limited' },
-		{ title: 'WORLD•LOVE•BITCOIN•PEACE Print', price: '$256', cat: 'Prints', img: '/bmag/products/p29.webp', tag: '#/69 · Limited' },
-		{ title: 'Magic Lantern Show (2024) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p30.webp', tag: '#/256 · Limited' },
-		{ title: 'Fiat Land by Marcus Connor', price: '$121', cat: 'Prints', img: '/bmag/products/p19.webp', tag: 'Art print' },
-		{ title: 'Blockstream Jade Plus', price: '$169', cat: 'Hardware', img: '/bmag/products/p18.webp', tag: 'Hardware wallet' },
-		{ title: 'Blockstream Jade', price: '$67', cat: 'Hardware', img: '/bmag/products/p20.webp', tag: 'Hardware wallet' },
-		{ title: 'Bitcoin 2025 Limited Edition Watch', price: '$1,299', cat: 'Collectibles', img: '/bmag/products/p25.webp', tag: 'Limited' },
-		{ title: 'Bicycle® Bitcoin Playing Cards', price: '$40', cat: 'Collectibles', img: '/bmag/products/p21.webp' }
-	];
-	// the demo ships its records inline; a live store would fetch them. Either
-	// way everything below reads `catalog` and `collectors`, keyed by id.
-	const slug = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-	const withIds = (list: Raw[]): Product[] => list.map((p) => ({ ...p, id: slug(p.title) }));
-	const demo = { catalog: withIds(catalogRaw), collectors: withIds(collectorsRaw) };
+	// the demo ships its records from src/lib/data/bm-store.ts (shared with the
+	// product pages); a live store would fetch them. Either way everything below
+	// reads `catalog` and `collectors`, keyed by id.
 	let catalog = $state<Product[]>(demo.catalog);
 	let collectors = $state<Product[]>(demo.collectors);
 	let load = $state<'ready' | 'loading' | 'error'>('ready');
@@ -156,18 +117,6 @@
 	// A line is keyed by product + chosen option, so a Standard and a Collector's
 	// copy of the same issue sit on their own rows. The line carries what it needs
 	// to render, so a saved bag survives the catalogue changing underneath it.
-	interface BagLine {
-		key: string;
-		title: string;
-		option?: string;
-		price: string; // display price, e.g. "$21"
-		unit: number; // numeric price for the subtotal
-		img?: string;
-		cat?: string;
-		stock?: number;
-		qty: number;
-	}
-	const BAG_KEY = 'bmag-store-bag-v1';
 	let bag = $state<BagLine[]>([]);
 	let bagReady = false; // set once the saved bag has been read, so we never overwrite it with an empty one
 	let bagOpen = $state(false);
@@ -175,11 +124,8 @@
 	let justAdded = $state('');
 	let pulseTimer: ReturnType<typeof setTimeout>;
 	const bagCount = $derived(bag.reduce((n, l) => n + l.qty, 0));
-	const amount = (price: string) => Number(price.replace(/[^0-9.]/g, '')) || 0;
 	const subtotal = $derived(bag.reduce((n, l) => n + l.unit * l.qty, 0));
 	const hasFrom = $derived(bag.some((l) => /from/i.test(l.price)));
-	const money = (n: number) =>
-		'$' + n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 	$effect(() => {
 		const json = JSON.stringify(bag);
 		if (!bagReady) return;
@@ -401,8 +347,14 @@
 		}
 		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+		// arriving from a product page: ?bag=open shows the bag, ?cat=Books pins a shelf
+		const params = new URLSearchParams(location.search);
+		if (params.get('bag') === 'open') bagOpen = true;
+		const wanted = params.get('cat');
+		if (wanted && demo.catalog.some((p) => p.cat === wanted)) { active = wanted; tick().then(() => scrollToId('shop')); }
+
 		// ?stress swaps in fixture records (or a loading / error / empty state)
-		const mode = new URLSearchParams(location.search).get('stress');
+		const mode = params.get('stress');
 		if (mode != null) {
 			stress = mode || 'data';
 			if (mode === 'loading' || mode === 'error') load = mode;
@@ -831,7 +783,7 @@
 				</div>
 				<div class="qv-body">
 					<p class="eyebrow">{quick.cat}</p>
-					<h3>{quick.title}</h3>
+					<h3>{#if quick.slug}<a class="qv-t" href={productHref(quick)}><span class="u">{quick.title}</span></a>{:else}{quick.title}{/if}</h3>
 					<p class="qv-blurb">
 						{quick.blurb ??
 							'An original piece from the Bitcoin Magazine store, fulfilled worldwide. Pay in Bitcoin over Lightning or on-chain, or with a card at checkout.'}
@@ -864,6 +816,7 @@
 						{/if}
 						<p class="dr-note">Free tracked shipping over $100 · Ships in 2–3 business days</p>
 					{/if}
+					{#if quick.slug}<a class="qv-more" href={productHref(quick)}>Full details <span aria-hidden="true">→</span></a>{/if}
 				</div>
 			</div>
 		</div>
@@ -883,7 +836,8 @@
 {/snippet}
 
 {#snippet card(p: Product, big: boolean)}
-	<!-- the title is the real control; the whole card is a pointer convenience -->
+	<!-- the title is the real control and leads to the product page; the rest of
+	     the card is a pointer convenience that opens Quick view -->
 	<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
 	<article class="card" class:big class:sold={p.status === 'sold_out'} onclick={() => openQuick(p)}>
 		<div class="plate">
@@ -893,7 +847,13 @@
 		</div>
 		<div class="cbody">
 			<p class="ccat">{p.cat}</p>
-			<h3><button class="tlink" title={p.title} onclick={(e) => { e.stopPropagation(); openQuick(p); }} aria-label="Quick view: {p.title}"><span class="u">{p.title}</span></button></h3>
+			<h3>
+				{#if p.slug}
+					<a class="tlink" href={productHref(p)} title={p.title} onclick={(e) => e.stopPropagation()}><span class="u">{p.title}</span></a>
+				{:else}
+					<button class="tlink" title={p.title} onclick={(e) => { e.stopPropagation(); openQuick(p); }} aria-label="Quick view: {p.title}"><span class="u">{p.title}</span></button>
+				{/if}
+			</h3>
 			{#if big && p.blurb}<p class="cblurb">{p.blurb}</p>{/if}
 			{#if p.stock != null && p.stock <= 5 && buyable(p)}<p class="cstock">Only {p.stock} left</p>{/if}
 			<div class="crow">
@@ -967,7 +927,7 @@
 
 	.eyebrow { font: 700 10.5px/1.3 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--accent-text); }
 	.u { background-image: linear-gradient(currentColor, currentColor); background-size: 0% 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size .45s var(--ease); padding-bottom: 1px; }
-	.card:hover .u, .fw:hover .u, .tlink:focus-visible .u { background-size: 100% 1px; }
+	.card:hover .u, .fw:hover .u, .tlink:focus-visible .u, .qv-t:hover .u, .qv-t:focus-visible .u { background-size: 100% 1px; }
 
 	.btn-sub { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--accent); color: var(--on-accent) !important; border: none; border-radius: 999px; padding: 9px 18px; font: 700 12.5px/1 var(--sans); letter-spacing: .02em; cursor: pointer; transition: transform .2s var(--ease), box-shadow .2s, filter .2s; white-space: nowrap; }
 	.btn-sub:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -10px var(--accent); filter: brightness(1.06); }
@@ -1285,6 +1245,8 @@
 	.qv-body h3 { font: 500 clamp(28px, 3vw, 38px)/1.05 var(--serif); letter-spacing: -0.02em; margin: 12px 0 14px; }
 	.qv-blurb { font: 400 17px/1.5 var(--serif); color: var(--fg2); margin-bottom: 22px; }
 	.qv-price { font: 600 24px/1 var(--mono); margin: auto 0 16px; padding-top: 8px; }
+	.qv-more { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 40px; margin: 6px 0 -8px; font: 700 12px/1 var(--sans); letter-spacing: .02em; color: var(--accent-text) !important; }
+	.qv-more:hover { text-decoration: underline !important; text-underline-offset: 4px; }
 
 	/* ============================================================
 	   RESPONSIVE

@@ -21,6 +21,7 @@
 		NOW_LABEL, TIP_HEIGHT, HALVING_FROM, HALVING_TO, agoLabel, lead, leadRelated, topStories, mostRead, river,
 		riverFilters, opinion, fronts, markets, shows, covers, navSections, incoming, type Story
 	} from '$lib/bm/data';
+	import { articleHref } from '$lib/data/bm-articles';
 
 	let reduced = false;
 
@@ -374,7 +375,7 @@
 						<span class="dim">{agoLabel(lead.ago)}</span>
 					</p>
 					<h2 class="lead-h">
-						<a class="lead-a" href="#latest" aria-label={lead.title}>
+						<a class="lead-a" href={articleHref(lead.title)} aria-label={lead.title}>
 							{#each words as w, i}<span class="w" aria-hidden="true"><span style="--i:{i}">{w}</span></span>{' '}{/each}
 						</a>
 					</h2>
@@ -382,7 +383,7 @@
 					<p class="byline">By <b>{lead.author}</b> · {lead.read} min read</p>
 				</div>
 				<figure class="lead-fig">
-					<a class="lead-img" href="#latest" tabindex="-1" aria-hidden="true">
+					<a class="lead-img" href={articleHref(lead.title)} tabindex="-1" aria-hidden="true">
 						<img src={lead.img} alt="" width="750" height="938" fetchpriority="high" />
 					</a>
 					<figcaption>{lead.credit}</figcaption>
@@ -390,7 +391,7 @@
 				<ul class="lead-rel">
 					{#each leadRelated as r}
 						<li>
-							<a href="#latest">
+							<a href={articleHref(r.title)}>
 								{#if r.tag === 'Live'}<span class="live-tag"><i></i>Live</span>{/if}
 								<span class="u">{r.title}</span>
 							</a>
@@ -424,7 +425,7 @@
 					<ol>
 						{#each mostRead as s, i}
 							<li>
-								<a href="#latest">
+								<a href={articleHref(s.title)}>
 									<span class="mr-n">{i + 1}</span>
 									<span class="mr-t"><span class="u">{s.title}</span><span class="mr-m">{s.cat}</span></span>
 								</a>
@@ -437,7 +438,7 @@
 			<div class="tops">
 				{#each topStories as s, i}
 					<article class="top" style="--d:{i}">
-						<a href="#latest">
+						<a href={articleHref(s.title)}>
 							<p class="kick">
 								{#if s.tag}<span class="tag">{s.tag}</span>{/if}
 								<span class="cat">{s.cat}</span>
@@ -510,7 +511,7 @@
 				<ol class="river">
 					{#each visible as s (s.id)}
 						<li class="ri" id="story-{s.id}" class:flash={flashId === s.id} animate:flip={{ duration: 420 }} in:fade={{ duration: 260 }}>
-							<a href="#latest" class:has-img={!!s.img}>
+							<a href={articleHref(s.title)} class:has-img={!!s.img}>
 								<span class="ri-time">{agoLabel(s.ago).replace(' ago', '')}</span>
 								<div class="ri-body">
 									<p class="kick">
@@ -599,7 +600,7 @@
 			<div class="v-grid">
 				{#each opinion as o}
 					<article class="voice">
-						<a href="#opinion">
+						<a href={articleHref(o.title)}>
 							<span class="q" aria-hidden="true">“</span>
 							<blockquote>{o.quote}</blockquote>
 							<h3><span class="u">{o.title}</span></h3>
@@ -621,7 +622,7 @@
 					<ul>
 						{#each f.stories as s, i}
 							<li class:first={i === 0}>
-								<a href="#latest"><span class="u">{s.title}</span><span class="meta">{agoLabel(s.ago)}</span></a>
+								<a href={articleHref(s.title)}><span class="u">{s.title}</span><span class="meta">{agoLabel(s.ago)}</span></a>
 							</li>
 						{/each}
 					</ul>
