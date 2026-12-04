@@ -19,7 +19,7 @@
 	import BmFooter from '$lib/bm/BmFooter.svelte';
 	import { TIP_HEIGHT } from '$lib/bm/data';
 
-	import { demo, BAG_KEY, amount, money, productHref, type Product, type BagLine } from '$lib/data/bm-store';
+	import { demo, BAG_KEY, amount, money, productHref, describe, type Product, type BagLine } from '$lib/data/bm-store';
 
 	// the demo ships its records from src/lib/data/bm-store.ts (shared with the
 	// product pages); a live store would fetch them. Either way everything below
@@ -785,8 +785,7 @@
 					<p class="eyebrow">{quick.cat}</p>
 					<h3>{#if quick.slug}<a class="qv-t" href={productHref(quick)}><span class="u">{quick.title}</span></a>{:else}{quick.title}{/if}</h3>
 					<p class="qv-blurb">
-						{quick.blurb ??
-							'An original piece from the Bitcoin Magazine store, fulfilled worldwide. Pay in Bitcoin over Lightning or on-chain, or with a card at checkout.'}
+						{describe(quick)}
 					</p>
 					{#if quick.auction}
 						<dl class="qv-lot">

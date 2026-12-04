@@ -32,12 +32,12 @@ export interface Product {
 type Raw = Omit<Product, 'id' | 'slug'>;
 
 const collectorsRaw: Raw[] = [
-	{ title: 'Bitcoin Magazine Issue #1 · CGC 9.8', price: '$4,999', cat: 'Collectibles', img: '/bmag/products/p9.webp', tag: 'CGC 9.8 · Graded' },
+	{ title: 'Bitcoin Magazine Issue #1 · CGC 9.8', price: '$4,999', cat: 'Collectibles', img: '/bmag/products/p9.webp', tag: 'CGC 9.8 · Graded', blurb: 'The first issue of Bitcoin Magazine, graded 9.8 by CGC and sealed in its slab. The copy a collection is built around.' },
 	{ title: 'Bitcoin Magazine Issue 1', price: '$2,100', cat: 'Issues', img: '/bmag/products/p46.webp', tag: '2012 · Historic', blurb: 'The first issue ever printed. A genuine artifact of Bitcoin history.' },
-	{ title: '10th Anniversary Edition', price: '$249.99', cat: 'Issues', img: '/bmag/products/p8.webp', tag: 'Collector’s Edition' },
-	{ title: 'The Genesis Book · #1 Collector’s Package', price: '$5,000', cat: 'Books', img: '/bmag/products/p0.webp', tag: '#1 · Collector' },
-	{ title: 'Bitcoin War Bonds (2022) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p22.webp', tag: '#/256 · Limited' },
-	{ title: 'The Magician (2025) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p31.webp', tag: '#/256 · Limited' }
+	{ title: '10th Anniversary Edition', price: '$249.99', cat: 'Issues', img: '/bmag/products/p8.webp', tag: 'Collector’s Edition', blurb: 'A collector’s edition marking ten years of Bitcoin Magazine in print, from the first issue in 2012 to the tenth anniversary.' },
+	{ title: 'The Genesis Book · #1 Collector’s Package', price: '$5,000', cat: 'Books', img: '/bmag/products/p0.webp', tag: '#1 · Collector', blurb: 'Package number one of the collector’s release of The Genesis Book, Aaron van Wirdum’s history of the people and ideas that led to Bitcoin.' },
+	{ title: 'Bitcoin War Bonds (2022) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p22.webp', tag: '#/256 · Limited', blurb: 'A limited fine-art print from 2022, numbered in an edition of 256. Made to be framed, not filed.' },
+	{ title: 'The Magician (2025) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p31.webp', tag: '#/256 · Limited', blurb: 'A limited fine-art print from 2025, numbered in an edition of 256. Made to be framed, not filed.' }
 ];
 
 const catalogRaw: Raw[] = [
@@ -76,6 +76,17 @@ export const allProducts: Product[] = [...demo.catalog, ...demo.collectors];
 export const STORE_PATH = '/bitcoin-magazine-store-demo';
 export const productHref = (p: { slug?: string }) => `${STORE_PATH}/p/${p.slug}`;
 export const findProduct = (slug: string) => allProducts.find((p) => p.slug === slug);
+
+// what a product page says when the record has no description of its own
+const SHELF: Record<string, string> = {
+	Issues: 'A print issue of Bitcoin Magazine: long-form reporting, original art and no ads you didn’t ask for, on paper worth keeping.',
+	Books: 'From Bitcoin Magazine Books, the publishing house behind the essential Bitcoin library.',
+	Prints: 'Original art from the pages and covers of Bitcoin Magazine, printed for the wall.',
+	Hardware: 'Open-source hardware for holding your own keys, shipped from the Bitcoin Magazine store.',
+	Collectibles: 'A piece of Bitcoin culture for the shelf, the desk or the table.'
+};
+const ANY = 'An original piece from the Bitcoin Magazine store, fulfilled worldwide. Pay in Bitcoin over Lightning or on-chain, or with a card at checkout.';
+export const describe = (p: Product) => p.blurb ?? SHELF[p.cat] ?? ANY;
 
 /** "You might also like": the same shelf first, then the rest of the store. */
 export function relatedProducts(p: Product, n = 4): Product[] {
