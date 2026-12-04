@@ -4,13 +4,15 @@
 	   One level below the homepage: every headline there links here.
 	   Content comes from src/lib/data/bm-articles.ts. The lead story
 	   has written sample copy, a pull quote and the live BTC / USD
-	   chart set into the text; the rest carry placeholder text.
+	   chart set into the text. The picture is a photograph, a product
+	   shot or a plate drawn from the article's data (ArticlePlate).
 	   The page opens the way the homepage does (headline rising word
-	   by word, the photograph unveiling), is dated in blocks, and
+	   by word, the picture unveiling), is dated in blocks, and
 	   tells the frame what to measure reading progress through.
 	   ============================================================ */
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import PriceChart from '$lib/bm/PriceChart.svelte';
+	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
 	import { articleHref, sectionHref } from '$lib/data/bm-articles';
 
 	let { data } = $props();
@@ -39,15 +41,15 @@
 	<meta property="og:site_name" content="Bitcoin Magazine" />
 	<meta property="og:title" content={a.title} />
 	<meta property="og:description" content={a.dek} />
-	<meta property="og:image" content={a.hero} />
+	<meta property="og:image" content={a.og} />
 	<meta property="article:published_time" content={a.iso} />
 	<meta property="article:author" content={a.author} />
 	<meta property="article:section" content={a.cat} />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content={a.title} />
 	<meta name="twitter:description" content={a.dek} />
-	<meta name="twitter:image" content={a.hero} />
-	<link rel="preload" as="image" href={a.hero} />
+	<meta name="twitter:image" content={a.og} />
+	{#if a.hero}<link rel="preload" as="image" href={a.hero} />{/if}
 </svelte:head>
 
 <BmShell kind="magazine" on={a.cat} note="Sample articles for a redesign proposal. Not real reporting.">
@@ -71,7 +73,7 @@
 			</header>
 
 			<figure class="hero wrap">
-				<div class="hero-img"><img src={a.hero} alt="" width="1280" height="720" fetchpriority="high" /></div>
+				<div class="hero-img"><ArticlePlate {a} eager settle /></div>
 				<figcaption>{a.credit}</figcaption>
 			</figure>
 
@@ -119,7 +121,7 @@
 				{#each data.more.slice(1) as m}
 					<li>
 						<a href={articleHref(m.title)}>
-							<span class="thumb"><img src={m.hero} alt="" width="750" height="938" loading="lazy" /></span>
+							<span class="thumb"><ArticlePlate a={m} /></span>
 							<span class="eyebrow">{m.cat}</span>
 							<h3><span class="u">{m.title}</span></h3>
 							<span class="meta">{m.author} · <span class="mono">{m.read}</span> min read</span>
@@ -135,7 +137,6 @@
 	@keyframes up { from { transform: translateY(105%); } }
 	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 	@keyframes unveil { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
-	@keyframes settle { from { transform: scale(1.14); } }
 
 	.head { padding-top: clamp(32px, 5vw, 72px); text-align: center; }
 	.head > * { max-width: 920px; margin-left: auto; margin-right: auto; }
@@ -153,8 +154,7 @@
 	.byline .mono { color: var(--fg2); }
 
 	.hero { margin-top: clamp(28px, 4vw, 48px); }
-	.hero-img { max-width: 1120px; margin: 0 auto; border-radius: 8px; overflow: hidden; background: var(--bg2); animation: unveil 1.2s cubic-bezier(.7,0,.2,1) both .5s; }
-	.hero img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; animation: settle 1.8s var(--ease) both .5s; }
+	.hero-img { position: relative; max-width: 1120px; margin: 0 auto; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--bg2); animation: unveil 1.2s cubic-bezier(.7,0,.2,1) both .5s; }
 	.hero figcaption { max-width: 1120px; margin: 10px auto 0; font: 500 12px/1.4 var(--sans); color: var(--muted); animation: rise .8s var(--ease) both 1.2s; }
 
 	.body { padding-top: clamp(32px, 4.5vw, 56px); padding-bottom: clamp(48px, 6vw, 80px); }
@@ -184,9 +184,7 @@
 	.more { padding-bottom: clamp(48px, 6vw, 88px); }
 	.rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(16px, 2.4vw, 36px); margin-top: 24px; }
 	.rail a { display: flex; flex-direction: column; gap: 10px; height: 100%; }
-	.thumb { display: block; aspect-ratio: 3 / 2; border-radius: 6px; overflow: hidden; background: var(--bg2); margin-bottom: 4px; }
-	.thumb img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .7s var(--ease); }
-	.rail a:hover .thumb img { transform: scale(1.045); }
+	.thumb { position: relative; display: block; aspect-ratio: 3 / 2; border-radius: 6px; overflow: hidden; background: var(--bg2); margin-bottom: 4px; }
 	.rail h3 { font: 500 clamp(19px, 1.7vw, 24px)/1.18 var(--serif); overflow-wrap: anywhere; }
 	.meta { margin-top: auto; padding-top: 4px; font: 500 11.5px/1.3 var(--sans); color: var(--muted); }
 
@@ -199,7 +197,7 @@
 		.kick, .byline { justify-content: flex-start; }
 		.hero { padding: 0; }
 		.hero-img { border-radius: 0; }
-		.hero img { aspect-ratio: 4 / 3; }
+		.hero-img { aspect-ratio: 4 / 3; }
 		.hero figcaption { padding: 0 var(--gut); }
 		.end .btn-ghost { margin-left: 0; flex: 1 1 100%; }
 		.rail { grid-template-columns: 1fr; gap: 0; margin-top: 0; }

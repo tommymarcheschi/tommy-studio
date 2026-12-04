@@ -11,6 +11,7 @@
 import { lead, leadRelated, topStories, mostRead, river, incoming, opinion, fronts, TIP_HEIGHT, type Story } from '$lib/bm/data';
 import { chapters } from '$lib/bm/anatomy';
 import { COPY } from './bm-article-copy';
+import { allProducts } from './bm-store';
 
 export interface Article {
 	slug: string;
@@ -28,7 +29,13 @@ export interface Article {
 	ago: number;
 	/** the block the story was filed at: the paper is dated in blocks */
 	block: number;
+	/** what the article's picture is: a photograph, a product shot on the store's cream
+	 *  plate, or a plate drawn from the article's own data (src/lib/bm/plate.ts) */
+	art: 'photo' | 'product' | 'plate';
+	/** the image file, for a photo or a product shot; empty for a drawn plate */
 	hero: string;
+	/** a real image file for link previews (a drawn plate can't be one) */
+	og: string;
 	credit: string;
 	body: string[];
 	/** true when the body is placeholder text */
@@ -88,13 +95,36 @@ function filed(ago: number) {
 	};
 }
 
-// event photography already in the repo, dealt out to stories that have no picture of their own
-const HEROES = [
-	{ src: '/b27/b25-crowd.webp', credit: 'The main stage crowd at Bitcoin 2025, Las Vegas. Photo: Bitcoin Magazine' },
-	{ src: '/b27/b24-crowd.webp', credit: 'Attendees at Bitcoin 2024, Nashville. Photo: Bitcoin Magazine' },
-	{ src: '/b27/hero-poster.webp', credit: 'Photo: Bitcoin Magazine' },
-	{ src: '/b27/b25-expo.webp', credit: 'The expo floor at Bitcoin 2025, Las Vegas. Photo: Bitcoin Magazine' }
-];
+/* ---------- pictures ----------
+   There are four event photographs in the repo. The lead story carries one in the
+   feed; the other three are given to one story each, so a photograph never shows
+   twice on a screen. Stories about something the store has photographed use that
+   product shot. Every other article gets a plate drawn from its own data. */
+type Picture = Pick<Article, 'art' | 'hero' | 'credit'>;
+const bySlug = <T>(byTitle: Record<string, T>) => Object.fromEntries(Object.entries(byTitle).map(([t, v]) => [slugify(t), v]));
+const PHOTOS: Record<string, { src: string; credit: string }> = bySlug({
+	'Texas Strategic Bitcoin Reserve Makes Its Second Purchase': { src: '/b27/b25-crowd.webp', credit: 'The main stage crowd at Bitcoin 2025, Las Vegas. Photo: Bitcoin Magazine' },
+	'The MSCI Exit Was the Best Thing to Happen to Treasury Companies': { src: '/b27/b24-crowd.webp', credit: 'Attendees at Bitcoin 2024, Nashville. Photo: Bitcoin Magazine' },
+	'The Bitcoin Library Movement Opens Its 100th Branch — in Lagos': { src: '/b27/hero-poster.webp', credit: 'Photo: Bitcoin Magazine' }
+});
+// stories with no product shot in the feed that are plainly about one
+const SHOTS: Record<string, string> = bySlug({
+	'Inside the Print Shop: How Issue #1 Became Bitcoin’s Rarest Artifact': '/bmag/products/p46.webp',
+	'Why We Still Print a Bitcoin Magazine in 2026': '/bmag/products/p8.webp'
+});
+/** link previews for an article with a drawn plate */
+const OG_FALLBACK = '/b27/hero-poster.webp';
+function picture(slug: string, s: Partial<Story>): Picture {
+	if (s.img?.startsWith('/b27/')) return { art: 'photo', hero: s.img, credit: s.credit ?? 'Photo: Bitcoin Magazine' };
+	const photo = PHOTOS[slug];
+	if (photo) return { art: 'photo', hero: photo.src, credit: photo.credit };
+	const shot = s.img?.startsWith('/bmag/products/') ? s.img : SHOTS[slug];
+	if (shot) {
+		const p = allProducts.find((x) => x.img === shot);
+		return { art: 'product', hero: shot, credit: p ? `${p.title}, from the Bitcoin Magazine Store` : 'From the Bitcoin Magazine Store' };
+	}
+	return { art: 'plate', hero: '', credit: 'Illustration: Bitcoin Magazine' };
+}
 
 const LOREM = [
 	'Lorem ipsum dolor sit amet, consectetur adipiscing elit. Integer posuere erat a ante venenatis dapibus posuere velit aliquet. Cras mattis consectetur purus sit amet fermentum, sed posuere consectetur est at lobortis.',
@@ -116,7 +146,6 @@ const LEAD_BODY = [
 function build(): Article[] {
 	const seen = new Set<string>();
 	const out: Article[] = [];
-	let n = 0;
 	const add = (s: Pick<Story, 'title' | 'author' | 'ago' | 'cat'> & Partial<Story>, extra: Partial<Article> = {}) => {
 		const slug = slugify(s.title);
 		if (seen.has(slug)) return;
@@ -125,9 +154,7 @@ function build(): Article[] {
 		if (twin) return void alias.set(slug, twin);
 		const isLead = s.id === 'lead';
 		const copy = COPY[slug];
-		// product shots are square plates, not editorial photographs, so only real photos are used as heroes
-		const own = s.img?.startsWith('/b27/') ? { src: s.img, credit: s.credit ?? 'Photo: Bitcoin Magazine' } : undefined;
-		const hero = own ?? HEROES[n++ % HEROES.length];
+		const pic = picture(slug, s);
 		out.push({
 			slug,
 			title: s.title,
@@ -140,8 +167,8 @@ function build(): Article[] {
 			ago: s.ago,
 			// a block every ten minutes, counted back from the tip
 			block: TIP_HEIGHT - Math.round(s.ago / 10),
-			hero: hero.src,
-			credit: hero.credit,
+			...pic,
+			og: pic.hero || OG_FALLBACK,
 			body: isLead ? LEAD_BODY : (copy?.body ?? LOREM),
 			placeholder: !isLead && !copy,
 			...(isLead

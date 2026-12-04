@@ -7,6 +7,7 @@
 	   Content: src/lib/data/bm-articles.ts.
 	   ============================================================ */
 	import BmShell from '$lib/bm/BmShell.svelte';
+	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
 	import { SECTIONS, articleHref, sectionHref, whenLabel } from '$lib/data/bm-articles';
 
 	let { data } = $props();
@@ -25,11 +26,11 @@
 	<meta property="og:site_name" content="Bitcoin Magazine" />
 	<meta property="og:title" content={title} />
 	<meta property="og:description" content={desc} />
-	<meta property="og:image" content={top?.hero ?? '/b27/b25-expo.webp'} />
+	<meta property="og:image" content={top?.og ?? '/b27/hero-poster.webp'} />
 	<meta name="twitter:card" content="summary_large_image" />
 	<meta name="twitter:title" content={title} />
 	<meta name="twitter:description" content={desc} />
-	<meta name="twitter:image" content={top?.hero ?? '/b27/b25-expo.webp'} />
+	<meta name="twitter:image" content={top?.og ?? '/b27/hero-poster.webp'} />
 </svelte:head>
 
 <BmShell kind="magazine" on={s.name} note="Sample articles for a redesign proposal. Not real reporting.">
@@ -49,7 +50,7 @@
 		{#if top}
 			<section class="wrap" aria-label="Latest in {s.name}">
 				<a class="top" href={articleHref(top.title)}>
-					<span class="top-img"><img src={top.hero} alt="" width="1280" height="720" fetchpriority="high" /></span>
+					<span class="top-img"><ArticlePlate a={top} eager settle /></span>
 					<span class="top-text">
 						<span class="kick">
 							{#if top.tag}<span class="tag">{top.tag}</span>{/if}
@@ -76,7 +77,7 @@
 								<span class="row-h"><span class="u">{a.title}</span></span>
 								<span class="meta">By <b>{a.author}</b> · <span class="mono">{a.read}</span> min read</span>
 							</span>
-							<span class="row-img"><img src={a.hero} alt="" width="750" height="938" loading="lazy" /></span>
+							<span class="row-img"><ArticlePlate {a} /></span>
 						</a>
 					</li>
 				{/each}
@@ -90,7 +91,6 @@
 <style>
 	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 	@keyframes unveil { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
-	@keyframes settle { from { transform: scale(1.12); } }
 
 	.shead { padding-top: clamp(32px, 5vw, 64px); }
 	.shead .eyebrow { animation: rise .7s var(--ease) both .15s; }
@@ -113,8 +113,7 @@
 	.meta .mono { font-size: .95em; }
 
 	.top { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; margin-top: 8px; padding: clamp(20px, 2.6vw, 32px) 0; border-top: 1px solid var(--fg); border-bottom: 1px solid var(--line); }
-	.top-img { display: block; border-radius: 8px; overflow: hidden; background: var(--bg2); animation: unveil 1.1s cubic-bezier(.7,0,.2,1) both .45s; }
-	.top-img img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; animation: settle 1.7s var(--ease) both .45s; transition: transform .7s var(--ease); }
+	.top-img { position: relative; display: block; aspect-ratio: 16 / 10; border-radius: 8px; overflow: hidden; background: var(--bg2); animation: unveil 1.1s cubic-bezier(.7,0,.2,1) both .45s; }
 	.top-text { display: flex; flex-direction: column; gap: 16px; min-width: 0; animation: rise .9s var(--ease) both .7s; }
 	.top-h { font: 500 clamp(30px, 3.6vw, 52px)/1.03 var(--serif); letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: anywhere; }
 	.top-dek { font: 400 clamp(18px, 1.5vw, 21px)/1.45 var(--serif); color: var(--fg2); }
@@ -124,9 +123,7 @@
 	.list .when { align-self: start; padding-top: 3px; }
 	.row-text { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 	.row-h { font: 500 clamp(21px, 2.1vw, 30px)/1.12 var(--serif); letter-spacing: -0.015em; overflow-wrap: anywhere; }
-	.row-img { display: block; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--bg2); }
-	.row-img img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .7s var(--ease); }
-	.list a:hover .row-img img, .top:hover .top-img img { transform: scale(1.045); }
+	.row-img { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--bg2); }
 	.none { padding: 64px var(--gut) 96px; font: 400 22px/1.3 var(--serif); color: var(--fg2); }
 
 	@media (max-width: 760px) {
