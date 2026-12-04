@@ -5,7 +5,8 @@
 	   same tokens, same Ink / Paper themes, same masthead grammar.
 	   • Utility strip → masthead → category nav, collapsing to a
 	     compact bar (logo · categories · search · bag).
-	   • ⌘K / "/" product search, bag drawer, quick view.
+	   • ⌘K / "/" product search, quick view, and the bag drawer it
+	     shares with the product pages (src/lib/bm/BagDrawer.svelte).
 	   • Rotating feature, the Collector's Vault, the catalogue.
 	   Proof of concept for running the store on the shared BMAG
 	   commerce backend (SvelteKit + Supabase + Stripe + BTCPay)
@@ -14,12 +15,13 @@
 	   ============================================================ */
 	import { onMount, tick, flushSync } from 'svelte';
 	import { flip } from 'svelte/animate';
-	import { fade, fly } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import BmLogo from '$lib/bm/BmLogo.svelte';
 	import BmFooter from '$lib/bm/BmFooter.svelte';
+	import BagDrawer from '$lib/bm/BagDrawer.svelte';
 	import { TIP_HEIGHT } from '$lib/bm/data';
 
-	import { demo, BAG_KEY, amount, money, productHref, describe, type Product, type BagLine } from '$lib/data/bm-store';
+	import { demo, BAG_KEY, amount, productHref, describe, type Product, type BagLine } from '$lib/data/bm-store';
 
 	// the demo ships its records from src/lib/data/bm-store.ts (shared with the
 	// product pages); a live store would fetch them. Either way everything below
@@ -124,8 +126,6 @@
 	let justAdded = $state('');
 	let pulseTimer: ReturnType<typeof setTimeout>;
 	const bagCount = $derived(bag.reduce((n, l) => n + l.qty, 0));
-	const subtotal = $derived(bag.reduce((n, l) => n + l.unit * l.qty, 0));
-	const hasFrom = $derived(bag.some((l) => /from/i.test(l.price)));
 	$effect(() => {
 		const json = JSON.stringify(bag);
 		if (!bagReady) return;
@@ -153,13 +153,6 @@
 		if (hasOptions(p)) return openQuick(p);
 		addLine(p);
 	}
-	function step(key: string, d: number) {
-		const line = bag.find((l) => l.key === key);
-		if (!line || (d > 0 && atCap(line))) return;
-		line.qty += d;
-		if (line.qty <= 0) bag = bag.filter((l) => l !== line);
-	}
-	const removeLine = (key: string) => (bag = bag.filter((l) => l.key !== key));
 
 	// ---------- quick view ----------
 	let quick = $state<Product | null>(null);
@@ -427,7 +420,7 @@
 {/snippet}
 
 {#snippet bagButton()}
-	<button class="bag-btn" class:pulse={bagPulse} onclick={() => (bagOpen = true)} aria-label="Open bag, {bagCount} item{bagCount === 1 ? '' : 's'}">
+	<button class="bag-btn" data-bag-button class:pulse={bagPulse} onclick={() => (bagOpen = true)} aria-label="Open bag, {bagCount} item{bagCount === 1 ? '' : 's'}">
 		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1 12h-11z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></svg>
 		<span>Bag</span><b>{bagCount}</b>
 	</button>
@@ -724,52 +717,9 @@
 		</div>
 	{/if}
 
-	<!-- ================= BAG ================= -->
-	{#if bagOpen}
-		<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-		<div class="scrim" onclick={() => (bagOpen = false)} transition:fade={{ duration: reduced ? 0 : 200 }}></div>
-		<div class="drawer" role="dialog" aria-modal="true" aria-labelledby="bag-h" use:trap transition:fly={{ x: 60, duration: reduced ? 0 : 320, opacity: 0 }}>
-			<header class="dr-head">
-				<h2 id="bag-h">Your bag <span class="mono">{bagCount}</span></h2>
-				<button class="icon-btn" data-autofocus aria-label="Close bag" onclick={() => (bagOpen = false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
-			</header>
-			{#if bag.length}
-				<ul class="dr-list">
-					{#each bag as l (l.key)}
-						<li animate:flip={{ duration: reduced ? 0 : 300 }}>
-							<span class="plate dr-plate">{@render pic({ id: l.key, img: l.img, cat: l.cat ?? l.title }, '', true)}</span>
-							<div class="dr-body">
-								{#if l.cat}<p class="dr-cat">{l.cat}</p>{/if}
-								<p class="dr-t">{l.title}</p>
-								{#if l.option}<p class="dr-opt">{l.option}</p>{/if}
-								<div class="dr-row">
-									<div class="qty" role="group" aria-label="Quantity of {l.title}">
-										<button aria-label="Remove one" onclick={() => step(l.key, -1)}>−</button>
-										<span aria-live="polite">{l.qty}</span>
-										<button aria-label="Add one" disabled={atCap(l)} onclick={() => step(l.key, 1)}>+</button>
-									</div>
-									<span class="dr-px">{l.price}</span>
-								</div>
-								<button class="dr-rm" onclick={() => removeLine(l.key)} aria-label="Remove {l.title} from bag">Remove</button>
-							</div>
-						</li>
-					{/each}
-				</ul>
-				<footer class="dr-foot">
-					<p class="dr-sub"><span>Subtotal</span><b>{hasFrom ? 'From ' : ''}{money(subtotal)}</b></p>
-					<p class="dr-pay"><span>⚡ Lightning</span><span>₿ On-chain</span><span>◆ Card</span></p>
-					<button class="btn-sub wide" aria-disabled="true">Checkout</button>
-					<p class="dr-note">Concept demo — checkout isn’t live. Free tracked shipping over $100.</p>
-				</footer>
-			{:else}
-				<div class="dr-empty">
-					<p class="dr-e1">Your bag is empty.</p>
-					<p>Add an issue, a book or a print and it will wait for you here.</p>
-					<button class="btn-ghost" onclick={() => { bagOpen = false; goCat('All'); }}>Browse the store →</button>
-				</div>
-			{/if}
-		</div>
-	{/if}
+	<!-- ================= BAG (shared with the product pages) ================= -->
+	<!-- the page locks scrolling for all three dialogs itself; ?stress fixture items are never saved -->
+	<BagDrawer bind:open={bagOpen} bind:bag persist={!stress} lock={false} onbrowse={() => goCat('All')} />
 
 	<!-- ================= QUICK VIEW ================= -->
 	{#if quick}
@@ -949,7 +899,7 @@
 	.noimg b { font: 500 clamp(28px, 30cqw, 96px)/1 var(--serif); color: #15130f; opacity: .22; }
 	.noimg span { font: 500 10px/1 var(--mono); letter-spacing: .04em; white-space: nowrap; }
 	.plate { container-type: inline-size; }
-	.fplate .noimg span, .sp-plate .noimg span, .dr-plate .noimg span { display: none; }
+	.fplate .noimg span, .sp-plate .noimg span { display: none; }
 	.ptag.dark { background: #15130f; color: #f3eee5; display: inline-flex; align-items: center; gap: 6px; }
 	.ptag.live i { width: 6px; height: 6px; border-radius: 50%; background: #ff5a4d; animation: blink 1.6s ease-in-out infinite; flex-shrink: 0; }
 	@keyframes blink { 50% { opacity: .25; } }
@@ -1075,7 +1025,7 @@
 	.dot span { display: block; width: 100%; height: 3px; border-radius: 3px; background: var(--line2); overflow: hidden; }
 	.dot i { display: block; width: 0; height: 100%; background: var(--accent); }
 	.dot.on i { animation: fill 7s linear forwards; }
-	.hero:hover .dot.on i, .hero:focus-within .dot.on i, .bm:has(.sp, .drawer, .qv) .dot.on i { animation-play-state: paused; }
+	.hero:hover .dot.on i, .hero:focus-within .dot.on i, .bm:has(.sp, :global(.drawer), .qv) .dot.on i { animation-play-state: paused; }
 	@keyframes fill { to { width: 100%; } }
 	.hcount { white-space: nowrap; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 	.harrows { display: flex; gap: 8px; margin-left: auto; }
@@ -1117,7 +1067,7 @@
 	.cbody { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 	.ccat { font: 700 10px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 8px; }
 	.card h3 { font: 500 19px/1.18 var(--serif); margin-bottom: 12px; }
-	.card h3, .ftitle, .sp-t, .dr-t, .qv-body h3 { overflow-wrap: anywhere; }
+	.card h3, .ftitle, .sp-t, .qv-body h3 { overflow-wrap: anywhere; }
 	.card.big h3 { font-size: clamp(20px, 1.8vw, 25px); }
 	.tlink { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; padding: 0 0 2px; width: 100%; background: none; border: none; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
 	.cblurb { font: 400 15.5px/1.45 var(--serif); color: var(--fg2); margin: -4px 0 12px; }
@@ -1131,7 +1081,6 @@
 	.cprice.lot { display: flex; flex-direction: column; gap: 5px; white-space: normal; min-width: 0; overflow-wrap: anywhere; }
 	.cprice small { font: 500 10px/1.2 var(--mono); color: var(--muted); }
 	.cprice .ctime { color: var(--fg2); font-variant-numeric: tabular-nums; }
-	.qty button:disabled { color: var(--line2); cursor: not-allowed; }
 
 	/* loading: the grid's shape, shimmering */
 	.skel { display: flex; flex-direction: column; gap: 12px; }
@@ -1161,7 +1110,7 @@
 	/* ============================================================
 	   SEARCH PALETTE
 	   ============================================================ */
-	.sp-back, .scrim, .qv-scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+	.sp-back, .qv-scrim { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 60%, transparent); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 	.sp-back { z-index: 90; animation: sp-fade .2s ease; }
 	.sp { position: fixed; z-index: 91; top: 12vh; left: 50%; width: min(640px, calc(100vw - 32px)); transform: translateX(-50%); background: var(--card); color: var(--fg); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 40px 120px -30px rgba(0,0,0,.65); overflow: hidden; animation: sp-in .28s cubic-bezier(.2,1.2,.4,1); }
 	@keyframes sp-fade { from { opacity: 0; } }
@@ -1190,23 +1139,7 @@
 	.sp-foot { display: flex; gap: 18px; padding: 10px 18px; border-top: 1px solid var(--line); font: 500 10.5px/1 var(--mono); color: var(--muted); }
 	.sp-foot span { display: inline-flex; gap: 4px; align-items: center; }
 
-	/* ============================================================
-	   BAG DRAWER
-	   ============================================================ */
-	.scrim { z-index: 84; }
-	.drawer { position: fixed; z-index: 85; top: 0; right: 0; bottom: 0; width: min(440px, 100vw); display: flex; flex-direction: column; background: var(--card); color: var(--fg); border-left: 1px solid var(--line2); box-shadow: -40px 0 100px -40px rgba(0, 0, 0, .6); }
-	.dr-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 16px 16px 24px; border-bottom: 1px solid var(--line); }
-	.dr-head h2 { font-size: 30px; line-height: 1; }
-	.dr-head h2 span { font-size: 12px; font-weight: 500; color: var(--muted); letter-spacing: 0; margin-left: 6px; vertical-align: middle; }
-	.dr-list { flex: 1; overflow-y: auto; padding: 4px 24px; }
-	.dr-list li { display: flex; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
-	.dr-plate { width: 76px; height: 76px; flex-shrink: 0; border-radius: 6px; }
-	.dr-body { flex: 1; min-width: 0; }
-	.dr-cat { font: 700 9.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 6px; }
-	.dr-t { font: 500 18px/1.2 var(--serif); margin-bottom: 10px; }
-	.dr-opt { font: 500 11.5px/1 var(--mono); color: var(--fg2); margin: -4px 0 10px; }
-	.dr-rm { display: inline-flex; align-items: center; min-height: 40px; margin: 2px 0 -12px; padding: 0; background: none; border: none; font: 500 11px/1 var(--mono); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-	.dr-rm:hover { color: var(--accent-text); }
+	/* quick view's format pills and small print (the bag drawer styles itself: BagDrawer.svelte) */
 	.qv-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: auto 0 16px; }
 	.qv-opt { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: none; font: 700 12px/1 var(--sans); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s; }
 	.qv-opt b { font: 500 12px/1 var(--mono); color: var(--fg2); }
@@ -1214,22 +1147,9 @@
 	.qv-opt.on { background: var(--fg); border-color: var(--fg); color: var(--bg); }
 	.qv-opt.on b { color: inherit; }
 	.qv-price.opt { margin-top: 0; }
-	.dr-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-	.dr-px { font: 600 12.5px/1 var(--mono); white-space: nowrap; }
-	.qty { display: inline-flex; align-items: center; border: 1px solid var(--line2); border-radius: 999px; }
-	.qty button { width: 40px; height: 40px; background: none; border: none; border-radius: 50%; font: 500 16px/1 var(--mono); cursor: pointer; transition: color .2s; }
-	.qty button:hover { color: var(--accent-text); }
-	.qty span { min-width: 20px; text-align: center; font: 600 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; }
-	.dr-foot { padding: 18px 24px 22px; border-top: 1px solid var(--line); background: var(--bg2); }
-	.dr-sub { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 14px; font: 700 10.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--fg2); }
-	.dr-sub b { font: 600 20px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--fg); }
 	.dr-pay { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; font: 500 11px/1 var(--mono); color: var(--fg2); }
 	.dr-pay span { border: 1px solid var(--line2); border-radius: 999px; padding: 7px 10px; }
 	.dr-note { margin-top: 12px; font: 500 11px/1.5 var(--mono); color: var(--muted); }
-	.dr-empty { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 24px; }
-	.dr-empty p { font: 400 17px/1.5 var(--serif); color: var(--fg2); max-width: 30ch; }
-	.dr-empty .dr-e1 { font-size: 34px; line-height: 1.05; color: var(--fg); letter-spacing: -0.02em; }
-	.dr-empty .btn-ghost { margin-top: 8px; }
 
 	/* ============================================================
 	   QUICK VIEW
@@ -1315,10 +1235,6 @@
 		.qv-plate { aspect-ratio: 4 / 3; }
 		.qv-body { padding: 22px 20px 22px; overflow: visible; }
 		.qv-price { margin-top: 0; }
-		.dr-head { padding-left: 16px; }
-		.dr-list { padding: 4px 16px; }
-		.dr-foot { padding: 16px 16px 20px; }
-		.dr-empty { padding: 16px; }
 	}
 	@media (max-width: 400px) {
 		.bar-in { gap: 8px; }
@@ -1337,9 +1253,6 @@
 	}
 	/* short screens (a phone on its side): dialogs scroll as one piece */
 	@media (max-height: 520px) {
-		.drawer { overflow-y: auto; }
-		.dr-list { flex: none; overflow: visible; }
-		.dr-empty { flex: none; }
 		.sp { top: 8px; }
 		.sp ul { max-height: calc(100dvh - 150px); }
 	}
