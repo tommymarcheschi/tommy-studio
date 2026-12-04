@@ -16,23 +16,26 @@
 	   Content: src/lib/bm/anatomy.ts. Each article links to its page
 	   under /bitcoin-magazine-demo/article/.
 	   ============================================================ */
+	import BmHead from '$lib/bm/BmHead.svelte';
+	import { getLive } from '$lib/bm/live.svelte';
+	import { HALVING_TO, blocksAhead, datedLabel, stampLabel } from '$lib/bm/snapshot';
 	import { onMount } from 'svelte';
 	import '$lib/bm/tokens.css';
 	import { THEME_BOOT, restoreTheme, saveTheme, themeWipe } from '$lib/bm/theme';
 	import BmLogo from '$lib/bm/BmLogo.svelte';
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
 	import BmFooter from '$lib/bm/BmFooter.svelte';
-	import { TIP_HEIGHT, HALVING_TO } from '$lib/bm/data';
 	import { chapters, headerFields, glossary } from '$lib/bm/anatomy';
 	import { articleHref } from '$lib/data/bm-articles';
 
-	let tip = $state(TIP_HEIGHT);
+	const live = getLive();
+	const tip = $derived(live.tip);
 	let reduced = false;
 
 	// ---------- vital signs ----------
 	// Everything marked `exact` is computed from the block height alone, so it
 	// moves when a block arrives. The rest are demo values until the live feed.
-	const PRICE = 60_940; // matches the homepage's mock spot price
+	const PRICE = $derived(live.price); // the same spot price as the homepage
 	const fmt = (n: number, dp = 0) => n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 	const usd = (n: number) => (n >= 1e12 ? `$${(n / 1e12).toFixed(2)}T` : n >= 1e9 ? `$${(n / 1e9).toFixed(1)}B` : `$${fmt(n)}`);
 	function issued(h: number): number {
@@ -43,11 +46,7 @@
 	const supply = $derived(issued(tip));
 	const toHalving = $derived(HALVING_TO - tip);
 	const toRetarget = $derived(2016 - (tip % 2016));
-	const dateIn = (blocks: number) => {
-		const d = new Date(2026, 11, 2);
-		d.setDate(d.getDate() + Math.round((blocks * 10) / 1440));
-		return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-	};
+	const dateIn = (blocks: number) => datedLabel(blocksAhead(blocks, live.snap.now));
 	type Vital = { k: string; v: string; exact?: boolean };
 	const vitals = $derived<{ title: string; to: string; rows: Vital[] }[]>([
 		{ title: 'Supply', to: 'halving', rows: [
@@ -67,23 +66,23 @@
 		{ title: 'Mempool', to: 'mempool', rows: [
 			{ k: 'Waiting transactions', v: '4,180' },
 			{ k: 'Minimum fee rate', v: '1 sat/vB' },
-			{ k: 'Next block, median fee', v: '6 sat/vB' },
+			{ k: 'Next block, median fee', v: `${live.fee} sat/vB` },
 			{ k: 'Unspent coins (UTXOs)', v: '162.1M' },
 			{ k: 'Throughput, 30 days', v: '6.6 tx/s' }
 		] },
 		{ title: 'Fees', to: 'fees', rows: [
-			{ k: 'Next block', v: '6 sat/vB' },
+			{ k: 'Next block', v: `${live.fee} sat/vB` },
 			{ k: 'Within an hour', v: '4 sat/vB' },
 			{ k: 'Within a day', v: '2 sat/vB' },
 			{ k: 'Fees vs. block reward', v: '0.7%' },
 			{ k: 'Sats per dollar', v: fmt(1e8 / PRICE) }
 		] },
 		{ title: 'Mining', to: 'mining', rows: [
-			{ k: 'Hashrate', v: '1.02 ZH/s' },
+			{ k: 'Hashrate', v: `${live.snap.hashrate} ZH/s` },
 			{ k: 'Difficulty epoch', v: fmt(Math.floor(tip / 2016)), exact: true },
 			{ k: 'Blocks to retarget', v: fmt(toRetarget), exact: true },
 			{ k: 'Retarget estimate', v: dateIn(toRetarget), exact: true },
-			{ k: 'Block subsidy', v: `3.125 BTC · ${usd(3.125 * PRICE)}`, exact: true }
+			{ k: 'Block subsidy', v: `${live.snap.reward} BTC · ${usd(live.snap.reward * PRICE)}`, exact: true }
 		] },
 		{ title: 'Network & markets', to: 'transactions', rows: [
 			{ k: 'Price', v: `$${fmt(PRICE)}` },
@@ -145,12 +144,15 @@
 	const totalArticles = chapters.reduce((n, c) => n + c.articles.length, 0);
 </script>
 
-<svelte:head>
-	<title>Bitcoin’s Anatomy — How Bitcoin Works | Bitcoin Magazine</title>
-	<meta name="description" content="Blocks, the mempool, fees, mining, the halving and keys — how Bitcoin actually works, explained from the inside out by Bitcoin Magazine." />
+<BmHead
+	title="Bitcoin’s Anatomy — How Bitcoin Works | Bitcoin Magazine"
+	share="Bitcoin’s Anatomy: How Bitcoin Works"
+	description="Blocks, the mempool, fees, mining, the halving and keys. How Bitcoin actually works, explained from the inside out by Bitcoin Magazine."
+	image="/b27/b25-crowd.webp"
+>
 	<meta name="theme-color" content="#0c0c0d" />
 	{@html THEME_BOOT}
-</svelte:head>
+</BmHead>
 
 <div class="an" id="top" class:js>
 	<a class="skip" href="#main">Skip to content</a>
@@ -187,7 +189,7 @@
 					<span class="spec-l">Header</span>
 					<span class="fields">
 						{#each headerFields as f, i}
-							<span class="field" style="--i:{i}"><i>{f.k}</i><b>{f.v}</b></span>
+							<span class="field" style="--i:{i}"><i>{f.k}</i><b>{f.k === 'Timestamp' ? stampLabel(live.snap.now - 120_000) : f.v}</b></span>
 						{/each}
 					</span>
 				</a>
@@ -277,7 +279,7 @@
 					<div class="live" data-reveal>
 						<div class="wrap">
 							<p class="live-h"><span class="eyebrow">Try it</span><span>These are the most recent blocks. Open one to see every transaction inside.</span></p>
-							<BlockStrip bind:tip />
+							<BlockStrip />
 						</div>
 					</div>
 				{/if}
@@ -299,7 +301,7 @@
 		{/each}
 
 		<!-- ================= GLOSSARY ================= -->
-		<section class="gloss wrap" aria-labelledby="gl-h" data-reveal>
+		<section class="gloss wrap" id="glossary" aria-labelledby="gl-h" data-reveal>
 			<div class="sec-head"><h2 id="gl-h">Eight words you’ll keep seeing</h2></div>
 			<dl>
 				{#each glossary as [term, def]}
@@ -317,7 +319,7 @@
 		</section>
 	</main>
 
-	<BmFooter {tip} {theme} year={2026} home="/bitcoin-magazine-demo" ontheme={toggleTheme} />
+	<BmFooter {theme} home="/bitcoin-magazine-demo" ontheme={toggleTheme} />
 </div>
 
 <style>

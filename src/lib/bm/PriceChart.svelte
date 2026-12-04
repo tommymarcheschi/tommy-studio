@@ -9,16 +9,18 @@
 	   • Gentle live ticks once settled; paused when tab hidden.
 	   ============================================================ */
 	import { onMount } from 'svelte';
+	import { getLive } from './live.svelte';
+	import { pct } from './snapshot';
 
-	let {
-		price = $bindable(60940),
-		dir = $bindable<'up' | 'dn' | ''>('')
-	}: { price?: number; dir?: 'up' | 'dn' | '' } = $props();
+	// the spot price and the 24h open come from the page's snapshot; ticks are
+	// written back to the shared live state, so every other figure follows
+	const liveData = getLive();
+	let dir = $state<'up' | 'dn' | ''>('');
 
 	const W = 600;
 	const H = 200;
 	const N = 96;
-	const SPOT = 60940;
+	const SPOT = liveData.snap.price;
 
 	function series(seed0: number, drift: number, amp: number, vol: number): number[] {
 		let seed = seed0;
@@ -37,11 +39,12 @@
 	}
 	const base: Record<string, number[]> = {
 		'1H': series(733, 480, 1.4, 150),
-		'1D': series(1337, 1840, 2.0, 420),
+		'1D': series(1337, SPOT - liveData.snap.open24, 2.0, 420),
 		'1W': series(911, 5200, 2.6, 900),
 		'1M': series(421, 9800, 1.8, 1500),
 		'1Y': series(2027, 41200, 1.2, 2600)
 	};
+	base['1D'][0] = liveData.snap.open24; // the 24h line opens exactly where the snapshot says the day did
 	const tfs = ['1H', '1D', '1W', '1M', '1Y'];
 	const tfLong: Record<string, string> = { '1H': 'past hour', '1D': 'past 24 hours', '1W': 'past week', '1M': 'past month', '1Y': 'past year' };
 
@@ -116,7 +119,9 @@
 		raf = requestAnimationFrame(step);
 	}
 	const headline = $derived(hover !== null ? pts[hover] : shown);
-	$effect(() => { price = Math.round(shown); });
+	// the settled figure, not the load-in count-up: the rest of the page never shows a price the server didn't
+	$effect(() => { liveData.price = Math.round(last); });
+	$effect(() => { liveData.dir = dir; });
 
 	// ---- timeframe morph ----
 	let morphRaf = 0;
@@ -176,7 +181,6 @@
 	});
 
 	const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
-	const pct = (n: number) => `${n >= 0 ? '+' : '−'}${Math.abs(n).toFixed(2)}%`;
 </script>
 
 <div class="pc">

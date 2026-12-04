@@ -5,11 +5,13 @@
 	import { tick } from 'svelte';
 	import { navSections, type Story } from './data';
 	import { articles, sectionHref, whenLabel } from '$lib/data/bm-articles';
+	import { getLive } from './live.svelte';
 
 	let { open = $bindable(false), onpick }: { open?: boolean; onpick?: (s: Story) => void } = $props();
 
+	const now = getLive().snap.now;
 	// every article that has a page, in the paper's own order (today's news first)
-	const stories = articles.map((a) => ({ id: a.slug, cat: a.cat as Story['cat'], title: a.title, author: a.author, ago: a.ago, when: whenLabel(a) }));
+	const stories = articles.map((a) => ({ id: a.slug, cat: a.cat as Story['cat'], title: a.title, author: a.author, ago: a.ago, when: whenLabel(a, now) }));
 	type Hit = (typeof stories)[number];
 	let q = $state('');
 	let sel = $state(0);

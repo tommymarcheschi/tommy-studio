@@ -4,6 +4,8 @@
    swap to the shared BMAG/Supabase backend without layout churn.
    ============================================================ */
 
+import { allProducts, productHref, STORE_PATH } from '$lib/data/bm-store';
+
 export type Section = 'News' | 'Markets' | 'Policy' | 'Technology' | 'Mining' | 'Culture' | 'Opinion';
 
 export type Story = {
@@ -12,7 +14,7 @@ export type Story = {
 	title: string;
 	dek?: string;
 	author: string;
-	/** minutes before "now" — rendered as 14m / 3h / Dec 1 */
+	/** minutes before "now" — rendered as 14m / 3h / Dec 1 (agoLabel in snapshot.ts) */
 	ago: number;
 	img?: string;
 	/** honest photo credit / caption for editorial images */
@@ -20,22 +22,6 @@ export type Story = {
 	read?: number; // minutes
 	tag?: 'Breaking' | 'Exclusive' | 'Analysis' | 'Live';
 };
-
-export const NOW_LABEL = 'Wednesday, December 2, 2026';
-
-/** Block height "now" — the paper is dated in blocks. */
-export const TIP_HEIGHT = 977_614;
-/** Fourth halving at 840,000; fifth at 1,050,000. */
-export const HALVING_FROM = 840_000;
-export const HALVING_TO = 1_050_000;
-
-export function agoLabel(min: number): string {
-	if (min < 1) return 'Just now';
-	if (min < 60) return `${min}m ago`;
-	if (min < 60 * 24) return `${Math.floor(min / 60)}h ago`;
-	const d = Math.floor(min / (60 * 24));
-	return d === 1 ? 'Yesterday' : `Nov ${30 - (d - 2)}`;
-}
 
 export const lead: Story = {
 	id: 'lead',
@@ -190,9 +176,9 @@ export const fronts: { name: Section; blurb: string; stories: Story[] }[] = [
 	}
 ];
 
-/** Markets snapshot table (sidebar). spark = 24 normalized points. */
+/** Markets snapshot table (sidebar). The BTC row is filled from the live snapshot (snapshot.ts), not from here. */
 export const markets = [
-	{ sym: 'BTC', name: 'Bitcoin', px: '60,940', chg: 3.1 },
+	{ sym: 'BTC', name: 'Bitcoin', px: '', chg: 0 },
 	{ sym: 'MSTR', name: 'Strategy', px: '214.80', chg: 8.4 },
 	{ sym: 'IBIT', name: 'iShares Bitcoin', px: '34.62', chg: 3.0 },
 	{ sym: 'MARA', name: 'MARA Holdings', px: '11.27', chg: -1.6 },
@@ -208,18 +194,34 @@ export const shows = [
 	{ time: 'Thu', title: 'The Signal', note: 'Long-form sit-downs with builders' }
 ];
 
-/** Print archive — real covers from the store. */
+/** Recent BMTV episodes, newest first. `ago` is minutes before "now", like a story. */
+export const episodes: { show: string; title: string; mins: number; ago: number }[] = [
+	{ show: 'The Close', title: 'Strategy jumps 8% after the MSCI decision. What moved, and why', mins: 28, ago: 1280 },
+	{ show: 'Bitcoin Brief', title: 'ETF flows turn positive, Jordan lets banks hold bitcoin', mins: 5, ago: 1520 },
+	{ show: 'The Open', title: 'Bitcoin reclaims $60K. Is the November range back in play?', mins: 46, ago: 1670 },
+	{ show: 'The Signal', title: 'Shinobi on the quantum question and why the fix should be boring', mins: 62, ago: 2900 },
+	{ show: 'The Close', title: 'Hashprice hits a cycle low. Which miners are exposed', mins: 31, ago: 2720 },
+	{ show: 'Bitcoin Brief', title: 'Core 31.0 release candidate, Abu Dhabi lists a spot ETF', mins: 5, ago: 2960 },
+	{ show: 'The Open', title: 'The treasury-company trade after the index scare', mins: 44, ago: 3110 },
+	{ show: 'The Signal', title: 'Inside the print shop: how a Bitcoin Magazine issue gets made', mins: 54, ago: 12980 }
+].sort((a, b) => a.ago - b.ago);
+
+/** Print archive — real covers from the store. Each links to the product that carries the same photograph. */
+const cover = (t: string, img: string) => {
+	const p = allProducts.find((x) => x.img === img);
+	return { t, img, href: p ? productHref(p) : STORE_PATH };
+};
 export const covers = [
-	{ t: 'The Core Issue', img: '/bmag/products/p16.webp' },
-	{ t: 'Censorship Resistant', img: '/bmag/products/p5.webp' },
-	{ t: 'Executive Order 6102', img: '/bmag/products/p22.webp' },
-	{ t: 'To The Moon', img: '/bmag/products/p6.webp' },
-	{ t: 'Venice', img: '/bmag/products/p44.webp' },
-	{ t: 'El Salvador', img: '/bmag/products/p7.webp' },
-	{ t: 'The 2038 Issue', img: '/bmag/products/p13.webp' },
-	{ t: '10th Anniversary', img: '/bmag/products/p8.webp' },
-	{ t: 'Issue #1 · CGC 9.8', img: '/bmag/products/p9.webp' },
-	{ t: 'The Quantum Issue', img: '/bmag/products/p10.webp' }
+	cover('The Core Issue', '/bmag/products/p16.webp'),
+	cover('Censorship Resistant', '/bmag/products/p5.webp'),
+	cover('Executive Order 6102', '/bmag/products/p22.webp'),
+	cover('To The Moon', '/bmag/products/p6.webp'),
+	cover('Venice', '/bmag/products/p44.webp'),
+	cover('El Salvador', '/bmag/products/p7.webp'),
+	cover('The 2036 Issue', '/bmag/products/p13.webp'), // the cover itself reads "The 2036 Issue"; the store lists it the same way
+	cover('10th Anniversary', '/bmag/products/p8.webp'),
+	cover('Issue #1 · CGC 9.8', '/bmag/products/p9.webp'),
+	cover('The Quantum Issue', '/bmag/products/p10.webp')
 ];
 
 export const navSections = ['News', 'Markets', 'Policy', 'Technology', 'Mining', 'Culture', 'Opinion', 'Learn', 'BMTV', 'Print'] as const;

@@ -12,50 +12,54 @@
 	import { onMount } from 'svelte';
 	import BmLogo from './BmLogo.svelte';
 
+	import { getLive } from './live.svelte';
+	import { yearOf } from './snapshot';
+	import { sectionHref, BMTV_PATH, MAG_PATH } from '$lib/data/bm-articles';
+	import { STORE_PATH, SUBSCRIBE_HREF } from '$lib/data/bm-store';
+
 	type Theme = 'ink' | 'paper';
 	let {
-		tip,
 		theme = 'ink',
-		year = new Date().getFullYear(),
 		home = '',
 		onsearch,
-		ontheme,
-		onsection
+		ontheme
 	}: {
-		tip: number;
 		theme?: Theme;
-		year?: number;
-		/** path of the homepage when the footer sits on another page, so section links lead back to it */
+		/** path of the homepage when the footer sits on another page, so its anchors (#print, #chain …) lead back to it */
 		home?: string;
 		onsearch?: () => void;
 		ontheme?: (e: MouseEvent) => void;
-		/** lets the host page turn a section link into a filter instead of a jump */
-		onsection?: (e: MouseEvent, section: string) => void;
 	} = $props();
 
-	type L = { t: string; href: string; sec?: string; note?: string };
-	const BM = 'https://bitcoinmagazine.com';
-	const STORE = 'https://store.bitcoinmagazine.com';
+	// the block height and the year come from the page's one clock
+	const clock = getLive();
+	const tip = $derived(clock.tip);
+	const year = yearOf(clock.snap.now);
+
+	/* Every link here stays inside the demo, or goes to a BTC Inc. property that is
+	   not being redesigned (the conference, BM Pro, the podcast feeds, the apps).
+	   Nothing hands the visitor to the live bitcoinmagazine.com or its Shopify store. */
+	type L = { t: string; href: string; note?: string };
+	const shelf = (cat: string) => `${STORE_PATH}?cat=${encodeURIComponent(cat)}`;
 
 	const groups: { h: string; links: L[] }[] = [
 		{
 			h: 'Sections',
 			links: [
-				{ t: 'Latest news', href: '#latest', sec: 'News' },
-				{ t: 'Markets', href: '#latest', sec: 'Markets' },
-				{ t: 'Business', href: `${BM}/business` },
-				{ t: 'Policy', href: '#latest', sec: 'Policy' },
-				{ t: 'Technology', href: '#latest', sec: 'Technology' },
-				{ t: 'Mining', href: '#latest', sec: 'Mining' },
-				{ t: 'Culture', href: '#latest', sec: 'Culture' },
-				{ t: 'Opinion', href: '#opinion' }
+				{ t: 'Latest news', href: sectionHref('News') },
+				{ t: 'Markets', href: sectionHref('Markets') },
+				{ t: 'Policy', href: sectionHref('Policy') },
+				{ t: 'Technology', href: sectionHref('Technology') },
+				{ t: 'Mining', href: sectionHref('Mining') },
+				{ t: 'Culture', href: sectionHref('Culture') },
+				{ t: 'Opinion', href: sectionHref('Opinion') }
 			]
 		},
 		{
 			h: 'Watch & Listen',
 			links: [
-				{ t: 'BMTV', href: '#bmtv', note: 'Live' },
-				{ t: 'Videos', href: `${BM}/video` },
+				{ t: 'BMTV', href: BMTV_PATH, note: 'Live' },
+				{ t: 'Videos', href: `${BMTV_PATH}#episodes` },
 				{ t: 'Bitcoin Magazine Podcast', href: 'https://open.spotify.com/show/1IxBiqXrUwWUgwiQwKWwxk' },
 				{ t: 'Apple Podcasts', href: 'https://podcasts.apple.com/us/podcast/bitcoin-magazine-podcast/id1459884105' },
 				{ t: 'YouTube', href: 'https://www.youtube.com/channel/UCtOV5M-T3GcsJAq8QKaf0lg' },
@@ -65,10 +69,10 @@
 		{
 			h: 'Learn & Data',
 			links: [
-				{ t: 'Guides', href: `${BM}/guides` },
-				{ t: 'Glossary', href: `${BM}/bitcoin-glossary` },
+				{ t: 'Guides', href: sectionHref('Learn') },
+				{ t: 'Glossary', href: `${MAG_PATH}/anatomy#glossary` },
 				{ t: 'The Chain', href: '#chain', note: 'Live' },
-				{ t: 'Bitcoin’s anatomy', href: '/bitcoin-magazine-demo/anatomy' },
+				{ t: 'Bitcoin’s anatomy', href: `${MAG_PATH}/anatomy` },
 				{ t: 'Bitcoin Magazine Pro', href: 'https://www.bitcoinmagazinepro.com/' }
 			]
 		},
@@ -76,10 +80,10 @@
 			h: 'Print & Store',
 			links: [
 				{ t: 'The print edition', href: '#print' },
-				{ t: 'Subscribe to print', href: '/bitcoin-magazine-store-demo' },
-				{ t: 'Back issues', href: `${STORE}/collections/magazines` },
-				{ t: 'Books', href: `${STORE}/collections/books` },
-				{ t: 'The Store', href: '/bitcoin-magazine-store-demo' }
+				{ t: 'Subscribe to print', href: SUBSCRIBE_HREF },
+				{ t: 'Back issues', href: shelf('Issues') },
+				{ t: 'Books', href: shelf('Books') },
+				{ t: 'The Store', href: STORE_PATH }
 			]
 		},
 		{
@@ -88,18 +92,15 @@
 				{ t: 'The Bitcoin Brief', href: '#newsletter', note: 'Daily' },
 				{ t: 'BMTV on Substack', href: 'https://watchbmtv.substack.com/' },
 				{ t: 'iPhone app', href: 'https://apps.apple.com/us/app/bitcoin-magazine-news/id6749723428' },
-				{ t: 'Android app', href: 'https://play.google.com/store/apps/details?id=com.anonymous.bmapp' },
-				{ t: 'RSS feed', href: `${BM}/feed` }
+				{ t: 'Android app', href: 'https://play.google.com/store/apps/details?id=com.anonymous.bmapp' }
 			]
 		},
 		{
 			h: 'The Magazine',
 			links: [
-				{ t: 'About', href: `${BM}/about` },
-				{ t: 'Editorial policy', href: `${BM}/editorial-policy` },
+				{ t: 'Front page', href: '#top' },
 				{ t: 'Advertise', href: 'https://b.tc/advertise' },
-				{ t: 'Jobs', href: 'https://jobs.b.tc/' },
-				{ t: 'Contact', href: `${BM}/contact` }
+				{ t: 'Jobs', href: 'https://jobs.b.tc/' }
 			]
 		}
 	];
@@ -133,7 +134,6 @@
 	const legal: L[] = [
 		{ t: 'Terms of use', href: 'https://b.tc/terms' },
 		{ t: 'Privacy policy', href: 'https://b.tc/privacy' },
-		{ t: 'Editorial policy', href: `${BM}/editorial-policy` },
 		{ t: 'Your privacy choices', href: '#privacy-choices' }
 	];
 
@@ -380,7 +380,7 @@
 					<ul aria-labelledby="fg-{gi}">
 						{#each g.links as l}
 							<li>
-								<a href={to(l.href)} {...attrs(l.href)} class:ext={ext(l.href)} onclick={l.sec ? (e) => onsection?.(e, l.sec!) : undefined}>
+								<a href={to(l.href)} {...attrs(l.href)} class:ext={ext(l.href)}>
 									<span class="lt">{l.t}</span>{#if l.note}<span class="note" class:live={l.note === 'Live'}>{l.note}</span>{/if}
 								</a>
 							</li>

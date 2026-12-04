@@ -19,8 +19,9 @@
 	import BmFooter from './BmFooter.svelte';
 	import SearchPalette from './SearchPalette.svelte';
 	import { goto } from '$app/navigation';
-	import { TIP_HEIGHT, navSections, type Story } from './data';
-	import { demo, STORE_PATH } from '$lib/data/bm-store';
+	import { navSections, type Story } from './data';
+	import { getLive } from './live.svelte';
+	import { demo, STORE_PATH, SUBSCRIBE_HREF } from '$lib/data/bm-store';
 	import { articleHref, sectionHref } from '$lib/data/bm-articles';
 
 	let {
@@ -42,7 +43,7 @@
 
 	const MAG = '/bitcoin-magazine-demo';
 	const home = $derived(kind === 'store' ? STORE_PATH : MAG);
-	const tip = TIP_HEIGHT;
+	const tip = $derived(getLive().tip);
 
 	const storeCats = [...new Set(demo.catalog.map((p) => p.cat))];
 	const storeLabel: Record<string, string> = { Prints: 'Prints & Art' };
@@ -149,7 +150,7 @@
 			<div class="bar-r">
 				{#if kind === 'magazine'}
 					<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label="Search (⌘K)">{@render searchIcon()}</button>
-					<a class="btn-sub" href="{MAG}#newsletter">Subscribe</a>
+					<a class="btn-sub" href={SUBSCRIBE_HREF}>Subscribe</a>
 				{/if}
 				{@render actions?.()}
 			</div>
@@ -207,7 +208,7 @@
 		{@render children()}
 	</main>
 
-	<BmFooter {tip} {theme} year={2026} home={MAG} ontheme={toggleTheme} />
+	<BmFooter {theme} home={MAG} ontheme={toggleTheme} />
 </div>
 
 <style>

@@ -10,6 +10,7 @@
 	   by word, the picture unveiling), is dated in blocks, and
 	   tells the frame what to measure reading progress through.
 	   ============================================================ */
+	import BmHead from '$lib/bm/BmHead.svelte';
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import ArticleBlock from '$lib/bm/ArticleBlock.svelte';
 	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
@@ -33,24 +34,12 @@
 	}
 </script>
 
-<svelte:head>
-	<title>{title}</title>
-	<meta name="robots" content="noindex" />
-	<meta name="description" content={a.dek} />
-	<meta property="og:type" content="article" />
-	<meta property="og:site_name" content="Bitcoin Magazine" />
-	<meta property="og:title" content={a.title} />
-	<meta property="og:description" content={a.dek} />
-	<meta property="og:image" content={a.og} />
+<BmHead {title} share={a.title} description={a.dek} image={a.og} type="article">
 	<meta property="article:published_time" content={a.iso} />
 	<meta property="article:author" content={a.author} />
 	<meta property="article:section" content={a.cat} />
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content={a.title} />
-	<meta name="twitter:description" content={a.dek} />
-	<meta name="twitter:image" content={a.og} />
 	{#if a.hero}<link rel="preload" as="image" href={a.hero} />{/if}
-</svelte:head>
+</BmHead>
 
 <BmShell kind="magazine" on={a.cat} note="Sample articles for a redesign proposal. Not real reporting.">
 	{#key a.slug}

@@ -6,11 +6,14 @@
 	   newest first, with the latest one set large.
 	   Content: src/lib/data/bm-articles.ts.
 	   ============================================================ */
+	import BmHead from '$lib/bm/BmHead.svelte';
+	import { getLive } from '$lib/bm/live.svelte';
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
 	import { SECTIONS, articleHref, sectionHref, whenLabel } from '$lib/data/bm-articles';
 
 	let { data } = $props();
+	const now = getLive().snap.now;
 	const s = $derived(data.section);
 	const top = $derived(data.articles[0]);
 	const rest = $derived(data.articles.slice(1));
@@ -18,20 +21,7 @@
 	const desc = $derived(`${s.blurb}. The latest ${s.name.toLowerCase()} coverage from Bitcoin Magazine.`);
 </script>
 
-<svelte:head>
-	<title>{title}</title>
-	<meta name="robots" content="noindex" />
-	<meta name="description" content={desc} />
-	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="Bitcoin Magazine" />
-	<meta property="og:title" content={title} />
-	<meta property="og:description" content={desc} />
-	<meta property="og:image" content={top?.og ?? '/b27/hero-poster.webp'} />
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content={title} />
-	<meta name="twitter:description" content={desc} />
-	<meta name="twitter:image" content={top?.og ?? '/b27/hero-poster.webp'} />
-</svelte:head>
+<BmHead {title} description={desc} image={top?.og} />
 
 <BmShell kind="magazine" on={s.name} note="Sample articles for a redesign proposal. Not real reporting.">
 	{#key s.name}
@@ -57,7 +47,7 @@
 						<span class="kick">
 							{#if top.tag}<span class="tag">{top.tag}</span>{/if}
 							<span class="cat">{top.cat}</span>
-							<span class="when">{whenLabel(top)}</span>
+							<span class="when">{whenLabel(top, now)}</span>
 						</span>
 						<span class="top-h"><span class="u">{top.title}</span></span>
 						<span class="top-dek">{top.dek}</span>
@@ -70,7 +60,7 @@
 				{#each rest as a (a.slug)}
 					<li>
 						<a href={articleHref(a.title)}>
-							<span class="when">{whenLabel(a)}</span>
+							<span class="when">{whenLabel(a, now)}</span>
 							<span class="row-text">
 								<span class="kick">
 									{#if a.tag}<span class="tag">{a.tag}</span>{/if}
