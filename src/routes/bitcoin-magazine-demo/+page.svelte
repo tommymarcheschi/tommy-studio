@@ -21,7 +21,8 @@
 		NOW_LABEL, TIP_HEIGHT, HALVING_FROM, HALVING_TO, agoLabel, lead, leadRelated, topStories, mostRead, river,
 		riverFilters, opinion, fronts, markets, shows, covers, navSections, incoming, type Story
 	} from '$lib/bm/data';
-	import { articleHref } from '$lib/data/bm-articles';
+	import { goto } from '$app/navigation';
+	import { articleHref, sectionHref } from '$lib/data/bm-articles';
 
 	let reduced = false;
 
@@ -123,25 +124,8 @@
 		history.replaceState(null, '', '#latest');
 	}
 
-	// search pick → land on the story itself and flash it
-	async function pick(st: Story) {
-		const inRiver = stream.find((r) => r.title === st.title);
-		if (inRiver) {
-			filter = 'All';
-			expanded = stream.indexOf(inRiver) >= 7;
-			await tick();
-			const el = document.getElementById(`story-${inRiver.id}`);
-			el?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
-			el?.querySelector('a')?.focus({ preventScroll: true });
-			flashId = inRiver.id;
-			setTimeout(() => (flashId = null), 2200);
-		} else if (st.id === 'lead') {
-			document.querySelector('.lead')?.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' });
-		} else {
-			filter = isFilter(st.cat) ? st.cat : 'All';
-			document.getElementById('latest')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
-		}
-	}
+	// search pick → open the article
+	const pick = (st: Story) => goto(articleHref(st.title));
 
 	// unread count in the tab title, like an inbox
 	let baseTitle = $state('');
@@ -361,7 +345,7 @@
 				<a href={anchorFor(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined} onclick={(e) => goSection(e, s)}>{s}</a>
 			{/each}
 		</div>
-		<a class="secnav-pro" href="#latest">BM Pro <span>Data</span></a>
+		<a class="secnav-pro" href="https://www.bitcoinmagazinepro.com/" target="_blank" rel="noopener">BM Pro <span>Data</span></a>
 	</nav>
 
 	<main id="main">
@@ -596,7 +580,7 @@
 
 		<!-- ================= OPINION ================= -->
 		<section class="voices wrap" id="opinion" aria-labelledby="op-h" data-reveal data-spy="opinion">
-			<div class="sec-head"><h2 id="op-h">Opinion</h2><a class="more" href="#opinion">All columns →</a></div>
+			<div class="sec-head"><h2 id="op-h">Opinion</h2><a class="more" href={sectionHref('Opinion')}>All columns →</a></div>
 			<div class="v-grid">
 				{#each opinion as o}
 					<article class="voice">
@@ -626,7 +610,7 @@
 							</li>
 						{/each}
 					</ul>
-					<a class="more" href="#latest" onclick={(e) => goSection(e, f.name)}>More {f.name} →</a>
+					<a class="more" href={sectionHref(f.name)}>More {f.name} →</a>
 				</div>
 			{/each}
 		</section>

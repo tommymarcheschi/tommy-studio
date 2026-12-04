@@ -13,8 +13,8 @@
 	     Moody's Bitcoin Dashboard (bitcoin.clarkmoody.com/dashboard).
 	   The visual design of this hub is a first pass; a designer-led
 	   pass is planned for a later sprint.
-	   Content: src/lib/bm/anatomy.ts. Article links are placeholders
-	   until article routes exist.
+	   Content: src/lib/bm/anatomy.ts. Each article links to its page
+	   under /bitcoin-magazine-demo/article/.
 	   ============================================================ */
 	import { onMount, flushSync } from 'svelte';
 	import BmLogo from '$lib/bm/BmLogo.svelte';
@@ -22,6 +22,7 @@
 	import BmFooter from '$lib/bm/BmFooter.svelte';
 	import { TIP_HEIGHT, HALVING_TO } from '$lib/bm/data';
 	import { chapters, headerFields, glossary } from '$lib/bm/anatomy';
+	import { articleHref } from '$lib/data/bm-articles';
 
 	let tip = $state(TIP_HEIGHT);
 	let reduced = false;
@@ -154,7 +155,7 @@
 		return () => { spy.disconnect(); io.disconnect(); };
 	});
 
-	const slug = (t: string) => `#/learn/${t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60)}`;
+	const slug = articleHref; // every explainer has an article page
 	const startHere = chapters.map((c) => ({ c, a: c.articles[0] }));
 	const totalArticles = chapters.reduce((n, c) => n + c.articles.length, 0);
 </script>

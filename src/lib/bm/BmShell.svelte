@@ -7,12 +7,19 @@
 	   the theme tokens (Ink default, Paper optional) and the handful
 	   of shared classes (.wrap, .eyebrow, .btn-sub, .btn-ghost, .u,
 	   .plate) the pages inside it use.
+	   Like the homepage it has the load-in (logo wipe, rule drawing
+	   out), a compact bar once the masthead has scrolled away, and
+	   on the magazine side the ⌘K / "/" search. A page that marks an
+	   element with data-read gets a reading-progress line.
 	   ============================================================ */
 	import { onMount, flushSync, type Snippet } from 'svelte';
 	import BmLogo from './BmLogo.svelte';
 	import BmFooter from './BmFooter.svelte';
-	import { TIP_HEIGHT, navSections } from './data';
+	import SearchPalette from './SearchPalette.svelte';
+	import { goto } from '$app/navigation';
+	import { TIP_HEIGHT, navSections, type Story } from './data';
 	import { demo, STORE_PATH } from '$lib/data/bm-store';
+	import { articleHref, sectionHref } from '$lib/data/bm-articles';
 
 	let {
 		kind,
@@ -35,7 +42,6 @@
 	const home = $derived(kind === 'store' ? STORE_PATH : MAG);
 	const tip = TIP_HEIGHT;
 
-	const magAnchor = (s: string) => (s === 'Opinion' ? '#opinion' : s === 'BMTV' ? '#bmtv' : s === 'Print' ? '#print' : '#latest');
 	const storeCats = [...new Set(demo.catalog.map((p) => p.cat))];
 	const storeLabel: Record<string, string> = { Prints: 'Prints & Art' };
 	const nav = $derived(
@@ -44,8 +50,27 @@
 					...storeCats.map((c) => ({ label: storeLabel[c] ?? c, key: c, href: `${STORE_PATH}?cat=${encodeURIComponent(c)}` })),
 					{ label: 'The Vault', key: 'Vault', href: `${STORE_PATH}#collect` }
 				]
-			: navSections.map((s) => ({ label: s, key: s, href: `${MAG}${magAnchor(s)}` }))
+			: navSections.map((s) => ({ label: s, key: s, href: sectionHref(s) }))
 	);
+
+	// ---------- search (magazine side): ⌘K or "/" ----------
+	let searchOpen = $state(false);
+	const pick = (st: Story) => goto(articleHref(st.title));
+	function onKey(e: KeyboardEvent) {
+		if (kind !== 'magazine') return;
+		const t = e.target as HTMLElement;
+		const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+		if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) {
+			e.preventDefault();
+			searchOpen = true;
+		}
+	}
+
+	// ---------- scroll: compact bar + reading progress ----------
+	let root = $state<HTMLElement | null>(null);
+	let navEl = $state<HTMLElement | null>(null);
+	let barShow = $state(false);
+	let reading = $state(false); // the page has something to measure progress through
 
 	// ---------- theme (shared with the homepage and the store) ----------
 	let theme = $state<'ink' | 'paper'>('ink');
@@ -76,6 +101,34 @@
 		try { stored ??= localStorage.getItem('bm-theme') ?? undefined; } catch { /* private mode */ }
 		if (stored === 'paper' || stored === 'ink') { theme = stored; document.documentElement.dataset.bmTheme = stored; }
 		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+		let raf = 0;
+		const update = () => {
+			raf = 0;
+			if (navEl) barShow = navEl.getBoundingClientRect().bottom < 0;
+			// progress through the element the page marked, from its top reaching the
+			// top of the window to its bottom reaching the bottom
+			const el = root?.querySelector<HTMLElement>('[data-read]');
+			reading = !!el;
+			if (el && root) {
+				const r = el.getBoundingClientRect();
+				const span = Math.max(1, r.height - innerHeight);
+				root.style.setProperty('--read', String(Math.min(1, Math.max(0, -r.top / span))));
+			}
+		};
+		const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+		addEventListener('scroll', onScroll, { passive: true });
+		addEventListener('resize', onScroll, { passive: true });
+		update();
+		// the page inside can change without the frame remounting (article → article)
+		const mo = new MutationObserver(onScroll);
+		if (root) mo.observe(root, { childList: true, subtree: true });
+		return () => {
+			removeEventListener('scroll', onScroll);
+			removeEventListener('resize', onScroll);
+			cancelAnimationFrame(raf);
+			mo.disconnect();
+		};
 	});
 </script>
 
@@ -88,8 +141,36 @@
 	{@html `<script>try{var t=localStorage.getItem('bm-theme');if(t)document.documentElement.dataset.bmTheme=t}catch(e){}</script>`}
 </svelte:head>
 
-<div class="bm">
+<svelte:window onkeydown={onKey} />
+
+{#snippet searchIcon()}
+	<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+{/snippet}
+
+<div class="bm" bind:this={root}>
 	<a class="skip" href="#main">Skip to content</a>
+	{#if kind === 'magazine'}<SearchPalette bind:open={searchOpen} onpick={pick} />{/if}
+	{#if reading}<div class="read" aria-hidden="true"><i></i></div>{/if}
+
+	<!-- ================= COMPACT BAR (after the masthead leaves) ================= -->
+	<div class="bar" class:show={barShow} aria-hidden={!barShow} inert={!barShow}>
+		<div class="bar-in">
+			<a class="bar-logo" href={home} aria-label={kind === 'store' ? 'Bitcoin Magazine Store — all products' : 'Bitcoin Magazine — front page'}>
+				<BmLogo label="" />{#if kind === 'store'}<span class="bar-tag">Store</span>{/if}
+			</a>
+			<nav class="bar-nav" aria-label="{kind === 'store' ? 'Store categories' : 'Sections'} (compact)">
+				{#each nav as n}<a href={n.href} class:on={on === n.key}>{n.label}</a>{/each}
+			</nav>
+			<div class="bar-r">
+				{#if kind === 'magazine'}
+					<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label="Search (⌘K)">{@render searchIcon()}</button>
+					<a class="btn-sub" href="{MAG}#newsletter">Subscribe</a>
+				{/if}
+				{@render actions?.()}
+			</div>
+		</div>
+	</div>
+
 	<p class="demo"><b>Concept demo</b><span>{note}</span></p>
 
 	<!-- ================= UTILITY STRIP ================= -->
@@ -103,6 +184,11 @@
 			<span class="hide-s">Block <b>{tip.toLocaleString('en-US')}</b></span>
 		</div>
 		<div class="util-r">
+			{#if kind === 'magazine'}
+				<button class="search-pill" onclick={() => (searchOpen = true)} aria-label="Search (⌘K)">
+					{@render searchIcon()}<span>Search</span><kbd class="hide-s">⌘K</kbd>
+				</button>
+			{/if}
 			<button class="theme-btn" onclick={toggleTheme} aria-pressed={theme === 'paper'} aria-label="Switch to {theme === 'ink' ? 'Paper' : 'Ink'} theme">
 				<span class="tg" aria-hidden="true"><i></i></span>
 				<span class="hide-s">{theme === 'ink' ? 'Ink' : 'Paper'}</span>
@@ -124,7 +210,7 @@
 		</a>
 	</header>
 
-	<nav class="secnav" aria-label={kind === 'store' ? 'Store categories' : 'Sections'}>
+	<nav class="secnav" aria-label={kind === 'store' ? 'Store categories' : 'Sections'} bind:this={navEl}>
 		<div class="secnav-in">
 			{#each nav as n}
 				<a href={n.href} class:on={on === n.key} aria-current={on === n.key ? 'true' : undefined}>{n.label}</a>
@@ -170,7 +256,7 @@
 	:global(html[data-bm-theme='paper']) { color-scheme: light; }
 	:global(::view-transition-old(root)), :global(::view-transition-new(root)) { animation: none; mix-blend-mode: normal; }
 	:global(html.bm-vt .bm), :global(html.bm-vt .bm *) { transition: none !important; }
-	:global(html:has(.bm)) { background: #0c0c0d; }
+	:global(html:has(.bm)) { background: #0c0c0d; scroll-padding-top: 80px; }
 	:global(html[data-bm-theme='paper']:has(.bm)) { background: #f2ede3; }
 
 	/* ---------- shared by the pages rendered inside ---------- */
@@ -206,6 +292,30 @@
 	.skip { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 10px 14px; background: var(--accent); color: var(--on-accent) !important; font-weight: 700; border-radius: 6px; transform: translateY(-150%); transition: transform .2s; }
 	.skip:focus { transform: none; }
 
+	/* ---------- reading progress ---------- */
+	.read { position: fixed; top: 0; left: 0; right: 0; z-index: 70; height: 3px; pointer-events: none; }
+	.read i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; transform: scaleX(var(--read, 0)); }
+
+	/* ---------- compact bar ---------- */
+	.bar { position: fixed; top: 0; left: 0; right: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%); border-bottom: 1px solid var(--line); transform: translateY(-105%); transition: transform .45s var(--ease); }
+	.bar.show { transform: none; }
+	.bar-in { max-width: var(--max); margin: 0 auto; padding: 8px var(--gut); display: flex; align-items: center; gap: 28px; }
+	.bar-logo { display: flex; align-items: center; gap: 12px; flex-shrink: 0; min-height: 40px; }
+	.bar-logo :global(svg) { height: 26px; width: auto; color: var(--fg); }
+	.bar-tag { font: 700 10px/18px var(--sans); letter-spacing: .36em; text-transform: uppercase; color: var(--accent-text); padding-left: 12px; border-left: 1px solid var(--line2); }
+	.bar-nav { display: flex; align-items: center; gap: 22px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+	.bar-nav::-webkit-scrollbar { display: none; }
+	.bar-nav a { font: 700 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg2); white-space: nowrap; padding: 15px 0 14px; transition: color .2s; }
+	.bar-nav a:hover { color: var(--fg); }
+	.bar-nav a.on { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+	.bar-r { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+	.icon-btn { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--line2); background: none; color: var(--fg); cursor: pointer; transition: border-color .2s, color .2s; }
+	.icon-btn:hover { border-color: var(--accent); color: var(--accent-text); }
+	.icon-btn svg, .search-pill svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+	.search-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; background: var(--chip); border: 1px solid var(--line); color: var(--fg2); border-radius: 999px; padding: 0 10px 0 14px; font: 500 12px/1 var(--sans); cursor: pointer; transition: border-color .2s, color .2s; }
+	.search-pill:hover { border-color: var(--accent); color: var(--fg); }
+	.search-pill kbd { font: 600 10px/1 var(--mono); padding: 3px 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--muted); background: var(--bg); }
+
 	/* ---------- concept-demo banner ---------- */
 	.demo { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 10px; padding: 8px 16px; background: var(--accent); color: var(--on-accent); font: 500 11.5px/1.4 var(--sans); text-align: center; }
 	.demo b { font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: 10.5px; line-height: 1.55; }
@@ -230,18 +340,26 @@
 	/* ---------- masthead + section nav ---------- */
 	.mast { max-width: var(--max); margin: 0 auto; padding: 22px var(--gut) 18px; display: flex; justify-content: center; }
 	.mast-logo { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-	.mast-logo :global(svg) { width: clamp(210px, 26vw, 340px); height: auto; color: var(--fg); }
-	.mast-tag { display: flex; align-items: center; gap: 14px; font: 700 10px/1 var(--sans); letter-spacing: .5em; padding-left: .5em; text-transform: uppercase; color: var(--accent-text); }
+	.mast-logo :global(svg) { width: clamp(210px, 26vw, 340px); height: auto; color: var(--fg); animation: wipe 1s cubic-bezier(.7,0,.2,1) both .05s; }
+	@keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+	@keyframes rule { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
+	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+	.mast-tag { animation: rise .8s var(--ease) both .5s; display: flex; align-items: center; gap: 14px; font: 700 10px/1 var(--sans); letter-spacing: .5em; padding-left: .5em; text-transform: uppercase; color: var(--accent-text); }
 	.mast-tag i { width: clamp(24px, 5vw, 56px); height: 1px; background: var(--line2); }
 	.mast-tag i:last-child { margin-left: -.5em; }
 	.secnav { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
-	.secnav-in { display: flex; justify-content: center; gap: clamp(18px, 2.4vw, 36px); border-top: 1px solid var(--fg); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+	.secnav-in { display: flex; justify-content: center; gap: clamp(18px, 2.4vw, 36px); border-top: 1px solid var(--fg); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; animation: rule 1s var(--ease) both .25s; }
 	.secnav-in::-webkit-scrollbar { display: none; }
 	.secnav-in a { position: relative; font: 700 11.5px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--fg2); white-space: nowrap; padding: 16px 0 15px; transition: color .2s; }
 	.secnav-in a::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform: scaleX(0); transition: transform .3s var(--ease); }
 	.secnav-in a:hover, .secnav-in a.on { color: var(--fg); }
 	.secnav-in a:hover::after, .secnav-in a.on::after { transform: scaleX(1); }
 
+	@media (max-width: 1240px) {
+		.bar-in { flex-wrap: wrap; row-gap: 0; padding-bottom: 0; }
+		.bar-nav { order: 3; flex-basis: 100%; gap: 20px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 28px; }
+		.bar-r { margin-left: auto; }
+	}
 	@media (max-width: 1080px) {
 		.bm { --gut: 24px; }
 	}
@@ -250,6 +368,11 @@
 		.hide-s { display: none; }
 		.util { gap: 8px; }
 		.util-r { gap: 8px; }
+		:global(html:has(.bm)) { scroll-padding-top: 108px; }
+		.search-pill { width: 40px; padding: 0; justify-content: center; }
+		.search-pill span { display: none; }
+		.bar-in { gap: 12px; }
+		.bar-logo :global(svg) { height: 22px; }
 		.mast { padding: 18px var(--gut) 14px; }
 		.secnav-in { justify-content: flex-start; gap: 22px; padding-right: 36px; mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
 	}

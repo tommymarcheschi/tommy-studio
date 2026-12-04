@@ -3,6 +3,7 @@
 	   story on the page instantly; ↑↓ to move, ↵ to open, Esc to close. */
 	import { tick } from 'svelte';
 	import { allStories, agoLabel, navSections, type Story } from './data';
+	import { sectionHref } from '$lib/data/bm-articles';
 
 	let { open = $bindable(false), onpick }: { open?: boolean; onpick?: (s: Story) => void } = $props();
 
@@ -88,7 +89,7 @@
 
 		{#if sectionHits.length}
 			<div class="sp-secs">
-				{#each sectionHits as s}<a href="#latest" onclick={close}>{s} →</a>{/each}
+				{#each sectionHits as s}<a href={sectionHref(s)} onclick={close}>{s} →</a>{/each}
 			</div>
 		{/if}
 

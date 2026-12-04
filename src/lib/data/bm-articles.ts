@@ -7,7 +7,8 @@
    the rest carry placeholder text until a CMS feeds them.
    None of it is real reporting.
    ============================================================ */
-import { lead, leadRelated, topStories, mostRead, river, incoming, opinion, fronts, type Story } from '$lib/bm/data';
+import { lead, leadRelated, topStories, mostRead, river, incoming, opinion, fronts, TIP_HEIGHT, type Story } from '$lib/bm/data';
+import { chapters } from '$lib/bm/anatomy';
 
 export interface Article {
 	slug: string;
@@ -21,18 +22,51 @@ export interface Article {
 	cat: string;
 	tag?: string;
 	read: number; // minutes
+	/** minutes before "now" that the story was filed; drives ordering and the "2h ago" label */
+	ago: number;
+	/** the block the story was filed at: the paper is dated in blocks */
+	block: number;
 	hero: string;
 	credit: string;
 	body: string[];
 	/** true when the body is placeholder text */
 	placeholder: boolean;
+	/** a line lifted out of the body and set large, after the paragraph at this index */
+	pull?: { text: string; after: number };
+	/** index of the paragraph the live BTC / USD chart follows */
+	chartAfter?: number;
 }
 
 export const ARTICLE_PATH = '/bitcoin-magazine-demo/article';
 export const slugify = (t: string) =>
 	t.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// The section fronts on the homepage carry shortened versions of headlines that
+// also run in full elsewhere ("…Leave Hut 8 Sites" / "…Leave Hut 8 Mining Sites").
+// Those are one story: the short form's slug points at the full article.
+const alias = new Map<string, string>();
+const stem = (slug: string) => slug.split('-').slice(0, 4).join('-');
 /** Link for a homepage headline. Two lists carrying the same headline share one page. */
-export const articleHref = (title: string) => `${ARTICLE_PATH}/${slugify(title)}`;
+export const articleHref = (title: string) => {
+	const slug = slugify(title);
+	return `${ARTICLE_PATH}/${alias.get(slug) ?? slug}`;
+};
+
+/* ---------- sections: each one has a page listing its articles ---------- */
+export const MAG_PATH = '/bitcoin-magazine-demo';
+export const SECTIONS: { name: string; blurb: string }[] = [
+	{ name: 'News', blurb: 'Everything filed today, newest first' },
+	{ name: 'Markets', blurb: 'Price, flows & treasuries' },
+	{ name: 'Policy', blurb: 'Law, regulation & the state' },
+	{ name: 'Technology', blurb: 'Protocol, wallets & Lightning' },
+	{ name: 'Mining', blurb: 'Hashrate, energy & miners' },
+	{ name: 'Culture', blurb: 'Art, print & the people' },
+	{ name: 'Opinion', blurb: 'Columns from the editors' },
+	{ name: 'Learn', blurb: 'Bitcoin’s anatomy, explained' }
+];
+export const findSection = (slug: string) => SECTIONS.find((s) => s.name.toLowerCase() === slug.toLowerCase());
+/** Where a section name leads: its own page, or the homepage block for BMTV and Print. */
+export const sectionHref = (name: string) =>
+	name === 'BMTV' ? `${MAG_PATH}#bmtv` : name === 'Print' ? `${MAG_PATH}#print` : `${MAG_PATH}/section/${name.toLowerCase()}`;
 
 // the paper is dated Wednesday, December 2, 2026 (NOW_LABEL); stories are filed `ago` minutes before
 function filed(ago: number) {
@@ -70,12 +104,16 @@ const LEAD_BODY = [
 
 function build(): Article[] {
 	const seen = new Set<string>();
+	const stems = new Map<string, string>();
 	const out: Article[] = [];
 	let n = 0;
 	const add = (s: Pick<Story, 'title' | 'author' | 'ago' | 'cat'> & Partial<Story>, extra: Partial<Article> = {}) => {
 		const slug = slugify(s.title);
 		if (seen.has(slug)) return;
 		seen.add(slug);
+		const twin = stems.get(stem(slug));
+		if (twin) return void alias.set(slug, twin);
+		stems.set(stem(slug), slug);
 		const isLead = s.id === 'lead';
 		// product shots are square plates, not editorial photographs, so only real photos are used as heroes
 		const own = s.img?.startsWith('/b27/') ? { src: s.img, credit: s.credit ?? 'Photo: Bitcoin Magazine' } : undefined;
@@ -89,20 +127,45 @@ function build(): Article[] {
 			cat: s.cat,
 			tag: s.tag,
 			read: s.read ?? 4,
+			ago: s.ago,
+			// a block every ten minutes, counted back from the tip
+			block: TIP_HEIGHT - Math.round(s.ago / 10),
 			hero: hero.src,
 			credit: hero.credit,
 			body: isLead ? LEAD_BODY : LOREM,
 			placeholder: !isLead,
+			...(isLead
+				? { chartAfter: 0, pull: { text: 'The reason arrived from an index committee rather than from the chain.', after: 3 } }
+				: {}),
 			...extra
 		});
 	};
 	for (const s of [lead, ...leadRelated, ...topStories, ...river, ...incoming, ...mostRead, ...fronts.flatMap((f) => f.stories)]) add(s);
 	opinion.forEach((o, i) => add({ title: o.title, author: o.author, ago: 300 + i * 700, cat: 'Opinion' }, { dek: o.quote, read: 5 }));
+	// the explainers linked from Bitcoin's anatomy
+	chapters.forEach((c, ci) =>
+		c.articles.forEach((x, xi) =>
+			add(
+				{ title: x.title, author: x.author, ago: 4000 + (ci * 3 + xi) * 1440, cat: 'Learn' as Story['cat'], read: x.read },
+				{ dek: `${x.level}: part of the “${c.title}” chapter of Bitcoin’s anatomy.`, tag: x.level }
+			)
+		)
+	);
 	return out;
 }
 
 export const articles: Article[] = build();
-export const findArticle = (slug: string) => articles.find((a) => a.slug === slug);
+export const findArticle = (slug: string) => articles.find((a) => a.slug === (alias.get(slug) ?? slug));
+export const articleAliases = alias;
+
+/** A section's articles, newest first. News is the whole paper, minus the columns and the explainers. */
+export function sectionArticles(name: string): Article[] {
+	const list = name === 'News' ? articles.filter((a) => a.cat !== 'Opinion' && a.cat !== 'Learn') : articles.filter((a) => a.cat === name);
+	return [...list].sort((a, b) => a.ago - b.ago);
+}
+/** "14m ago" today, a date after that. */
+export const whenLabel = (a: Article) =>
+	a.ago < 1 ? 'Just now' : a.ago < 60 ? `${a.ago}m ago` : a.ago < 1440 ? `${Math.floor(a.ago / 60)}h ago` : a.date.replace(/, \d{4}$/, '');
 
 /** "More from Bitcoin Magazine": the same section first, then the newest of the rest. */
 export function moreArticles(a: Article, n = 4): Article[] {
