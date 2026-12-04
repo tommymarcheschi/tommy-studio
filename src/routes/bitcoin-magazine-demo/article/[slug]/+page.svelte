@@ -11,7 +11,7 @@
 	   tells the frame what to measure reading progress through.
 	   ============================================================ */
 	import BmShell from '$lib/bm/BmShell.svelte';
-	import PriceChart from '$lib/bm/PriceChart.svelte';
+	import ArticleBlock from '$lib/bm/ArticleBlock.svelte';
 	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
 	import { articleHref, sectionHref } from '$lib/data/bm-articles';
 
@@ -84,15 +84,9 @@
 					{/if}
 					{#each a.body as para, i}
 						<p class:first={i === 0}>{para}</p>
-						{#if a.chartAfter === i}
-							<figure class="chart" use:reveal>
-								<PriceChart />
-								<figcaption>Bitcoin against the dollar. Switch the range or drag across the line to read a price. Demo data.</figcaption>
-							</figure>
-						{/if}
-						{#if a.pull?.after === i}
-							<blockquote class="pull" use:reveal>{a.pull.text}</blockquote>
-						{/if}
+						{#each a.blocks.filter((b) => b.after === i) as b}
+							<div class="blk" use:reveal><ArticleBlock {b} /></div>
+						{/each}
 					{/each}
 					<p class="end">
 						<span class="mark" aria-hidden="true">₿</span>
@@ -163,9 +157,9 @@
 	.prose .first::first-letter { float: left; font: 500 4.1em/.82 var(--serif); padding: .06em .1em 0 0; color: var(--accent-text); }
 	.prose .ph { font: 500 12px/1.4 var(--sans); color: var(--muted); border: 1px dashed var(--line2); border-radius: 6px; padding: 10px 12px; }
 
-	.chart { clear: both; margin: 1.8em 0; padding: clamp(16px, 2.4vw, 26px); background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-	.chart figcaption { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); font: 500 12px/1.45 var(--sans); color: var(--muted); }
-	.pull { margin: 1.6em 0; padding: .1em 0 .1em clamp(18px, 2.4vw, 30px); border-left: 3px solid var(--accent); font: 400 italic clamp(26px, 3vw, 38px)/1.2 var(--serif); letter-spacing: -0.015em; color: var(--fg); text-wrap: balance; }
+	/* blocks set between the paragraphs (ArticleBlock) */
+	.prose .blk { clear: both; margin: 1.7em 0; }
+	.prose .blk + .blk { margin-top: -.4em; }
 
 	.prose .end { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 2.4em; padding-top: 20px; border-top: 1px solid var(--line); font: 500 13px/1.3 var(--sans); color: var(--muted); }
 	.end .mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 14px/1 var(--sans); }

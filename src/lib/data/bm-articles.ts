@@ -5,12 +5,15 @@
    stay in src/lib/bm/data.ts (the mock CMS feed); this file turns
    them into full articles. The written text is in
    bm-article-copy.ts; an article with no entry there falls back
-   to placeholder text. The news is sample copy for a demo, not
+   to placeholder text. What a story carries between its
+   paragraphs (pull quote, figures, key points, a table, the live
+   chart) is in bm-article-extras.ts. The news is sample copy for a demo, not
    real reporting.
    ============================================================ */
 import { lead, leadRelated, topStories, mostRead, river, incoming, opinion, fronts, TIP_HEIGHT, type Story } from '$lib/bm/data';
 import { chapters } from '$lib/bm/anatomy';
 import { COPY } from './bm-article-copy';
+import { EXTRAS, type ArticleBlock } from './bm-article-extras';
 import { allProducts } from './bm-store';
 
 export interface Article {
@@ -40,10 +43,9 @@ export interface Article {
 	body: string[];
 	/** true when the body is placeholder text */
 	placeholder: boolean;
-	/** a line lifted out of the body and set large, after the paragraph at this index */
-	pull?: { text: string; after: number };
-	/** index of the paragraph the live BTC / USD chart follows */
-	chartAfter?: number;
+	/** what the article carries between its paragraphs: pull quotes, the live chart, figures,
+	 *  key points, tables (bm-article-extras.ts). Empty for most. */
+	blocks: ArticleBlock[];
 }
 
 export const ARTICLE_PATH = '/bitcoin-magazine-demo/article';
@@ -171,9 +173,7 @@ function build(): Article[] {
 			og: pic.hero || OG_FALLBACK,
 			body: isLead ? LEAD_BODY : (copy?.body ?? LOREM),
 			placeholder: !isLead && !copy,
-			...(isLead
-				? { chartAfter: 0, pull: { text: 'The reason arrived from an index committee rather than from the chain.', after: 3 } }
-				: {}),
+			blocks: EXTRAS[slug] ?? [],
 			...extra
 		});
 	};
