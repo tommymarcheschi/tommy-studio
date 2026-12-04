@@ -25,6 +25,10 @@ export interface Product {
 	status?: 'sold_out' | 'preorder';
 	/** units left, when the backend tracks stock */
 	stock?: number;
+	/** a subscription: how it bills ("Renews yearly"). Shown by the price and on the bag line, so it never reads as a one-off purchase */
+	renews?: string;
+	/** what the buyer gets, as short lines; the product page lists them under the description */
+	includes?: string[];
 	/** present when the record is an auction lot instead of a fixed-price product */
 	auction?: { bid: string; bids: number; endsAt: number };
 }
@@ -47,8 +51,29 @@ const catalogRaw: Raw[] = [
 	{ title: 'The El Salvador Issue, #24', price: '$79.99', cat: 'Issues', img: '/bmag/products/p7.webp', tag: 'Historic' },
 	{ title: 'The Censorship Resistant Issue, #26', price: '$79.99', cat: 'Issues', img: '/bmag/products/p5.webp', tag: 'Historic' },
 	{ title: 'To The Moon Issue, #25', price: '$79.99', cat: 'Issues', img: '/bmag/products/p6.webp', tag: 'Historic' },
-	{ title: 'Annual Subscription', price: '$79', cat: 'Issues', img: '/bmag/products/p45.webp', tag: 'Print + digital' },
-	{ title: 'Collector’s Edition Subscription', price: '$155', cat: 'Issues', img: '/bmag/products/p42.webp', tag: 'Sealed copy' },
+	{
+		title: 'Annual Subscription', price: '$79', cat: 'Issues', img: '/bmag/products/p45.webp', tag: 'Print + digital',
+		renews: 'Renews yearly',
+		blurb: 'A year of Bitcoin Magazine in print. Four issues, mailed to you as each one comes off the press, plus the digital edition of every issue.',
+		includes: [
+			'Four print issues a year, one each quarter',
+			'The digital edition of each issue, the day it is published',
+			'Your first issue is the current one. It ships within a week of your order',
+			'Renews each year at $79. Cancel any time before the renewal date'
+		]
+	},
+	{
+		title: 'Collector’s Edition Subscription', price: '$155', cat: 'Issues', img: '/bmag/products/p42.webp', tag: 'Sealed copy',
+		renews: 'Renews yearly',
+		blurb: 'A year of the collector’s edition. Four issues with the limited-run cover, each one sealed and sent in a rigid mailer so it arrives in the condition it left the press.',
+		includes: [
+			'Four collector’s editions a year, one each quarter',
+			'Limited-run cover, sealed, in a rigid mailer',
+			'The digital edition of each issue, the day it is published',
+			'Your first issue is the current collector’s edition. It ships within a week of your order',
+			'Renews each year at $155. Cancel any time before the renewal date'
+		]
+	},
 	{ title: 'The Genesis Book', price: '$16.99', cat: 'Books', img: '/bmag/products/p35.webp' },
 	{ title: 'The Satoshi Papers', price: '$199.95', cat: 'Books', img: '/bmag/products/p32.webp' },
 	{ title: 'Bitcoin Is Venice', price: '$17.99', cat: 'Books', img: '/bmag/products/p44.webp' },
@@ -76,6 +101,8 @@ export const allProducts: Product[] = [...demo.catalog, ...demo.collectors];
 export const STORE_PATH = '/bitcoin-magazine-store-demo';
 export const productHref = (p: { slug?: string }) => `${STORE_PATH}/p/${p.slug}`;
 export const findProduct = (slug: string) => allProducts.find((p) => p.slug === slug);
+/** Where every "Subscribe" button leads: the annual print subscription. */
+export const SUBSCRIBE_HREF = `${STORE_PATH}/p/${slugify('Annual Subscription')}`;
 
 // what a product page says when the record has no description of its own
 const SHELF: Record<string, string> = {
@@ -102,6 +129,8 @@ export interface BagLine {
 	key: string;
 	title: string;
 	option?: string;
+	/** a line under the title for anything the buyer should not miss, e.g. "Renews yearly" */
+	note?: string;
 	price: string; // display price, e.g. "$21"
 	unit: number; // numeric price for the subtotal
 	img?: string;
@@ -131,6 +160,6 @@ export function addToBag(bag: BagLine[], p: Product, opt?: { label: string; pric
 	const line = bag.find((l) => l.key === key);
 	if (line && line.stock != null && line.qty >= line.stock) return false;
 	if (line) line.qty += 1;
-	else bag.push({ key, title: p.title, option: opt?.label, price, unit: amount(price), img: p.img, cat: p.cat, stock: p.stock, qty: 1 });
+	else bag.push({ key, title: p.title, option: opt?.label, note: p.renews, price, unit: amount(price), img: p.img, cat: p.cat, stock: p.stock, qty: 1 });
 	return true;
 }

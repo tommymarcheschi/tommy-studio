@@ -125,6 +125,7 @@
 							{#if l.cat}<p class="cat">{l.cat}</p>{/if}
 							<p class="t">{l.title}</p>
 							{#if l.option}<p class="opt">{l.option}</p>{/if}
+							{#if l.note}<p class="opt note">{l.note}</p>{/if}
 							<div class="row">
 								<div class="qty" role="group" aria-label="Quantity of {l.title}">
 									<button aria-label="Remove one" onclick={() => step(l.key, -1)}>−</button>
@@ -185,6 +186,7 @@
 	.cat { font: 700 9.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 6px; }
 	.t { font: 500 18px/1.2 var(--serif); margin-bottom: 10px; overflow-wrap: anywhere; }
 	.opt { font: 500 12px/1 var(--sans); color: var(--fg2); margin: -4px 0 10px; }
+	.opt.note { color: var(--accent-text); font-weight: 700; }
 	.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 	.px { font: 600 12.5px/1 var(--mono); white-space: nowrap; }
 	.qty { display: inline-flex; align-items: center; border: 1px solid var(--line2); border-radius: 999px; }

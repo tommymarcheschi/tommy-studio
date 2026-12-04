@@ -13,6 +13,8 @@
 	   instead of Shopify. Products and prices are real items from
 	   the live store, used only to populate the layout. No checkout.
 	   ============================================================ */
+	import BmHead from '$lib/bm/BmHead.svelte';
+	import { getLive } from '$lib/bm/live.svelte';
 	import { onMount, tick } from 'svelte';
 	import '$lib/bm/tokens.css';
 	import { THEME_BOOT, restoreTheme, saveTheme, themeWipe } from '$lib/bm/theme';
@@ -21,7 +23,6 @@
 	import BmLogo from '$lib/bm/BmLogo.svelte';
 	import BmFooter from '$lib/bm/BmFooter.svelte';
 	import BagDrawer from '$lib/bm/BagDrawer.svelte';
-	import { TIP_HEIGHT } from '$lib/bm/data';
 
 	import { demo, BAG_KEY, amount, productHref, describe, type Product, type BagLine } from '$lib/data/bm-store';
 
@@ -143,7 +144,7 @@
 		const line = bag.find((l) => l.key === key);
 		if (line && atCap(line)) { bagOpen = true; return; } // no more to add: show them the bag instead
 		if (line) line.qty += 1;
-		else bag.push({ key, title: p.title, option: opt?.label, price, unit: amount(price), img: p.img, cat: p.cat, stock: p.stock, qty: 1 });
+		else bag.push({ key, title: p.title, option: opt?.label, note: p.renews, price, unit: amount(price), img: p.img, cat: p.cat, stock: p.stock, qty: 1 });
 		justAdded = p.id;
 		bagPulse = true;
 		clearTimeout(pulseTimer);
@@ -373,22 +374,15 @@
 		};
 	});
 
-	const tip = TIP_HEIGHT;
+	const tip = $derived(getLive().tip);
 </script>
 
-<svelte:head>
-	<title>Bitcoin Magazine Store — Issues, Books, Prints & Hardware</title>
-	<meta name="robots" content="noindex" />
-	<meta name="description" content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card." />
-	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="Bitcoin Magazine Store" />
-	<meta property="og:title" content="Bitcoin Magazine Store — Issues, Books, Prints & Hardware" />
-	<meta property="og:description" content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card." />
-	<meta property="og:image" content="/bmag/products/p9.webp" />
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content="Bitcoin Magazine Store — Issues, Books, Prints & Hardware" />
-	<meta name="twitter:description" content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card." />
-	<meta name="twitter:image" content="/bmag/products/p9.webp" />
+<BmHead
+	title="Bitcoin Magazine Store — Issues, Books, Prints & Hardware"
+	description="Shop Bitcoin Magazine: collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain or card."
+	image="/bmag/products/p9.webp"
+	site="Bitcoin Magazine Store"
+>
 	<meta name="theme-color" content="#0c0c0d" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
@@ -396,7 +390,7 @@
 	<link rel="preload" as="image" href={slides[0].p.img} />
 	<!-- apply the remembered theme before first paint (no flash) -->
 	{@html THEME_BOOT}
-</svelte:head>
+</BmHead>
 
 <svelte:window onkeydown={onKey} />
 
@@ -461,7 +455,7 @@
 		<div class="util-l">
 			<a class="back" href="/bitcoin-magazine-demo">
 				<span aria-hidden="true">←</span>
-				<span class="hide-s">bitcoinmagazine.com</span><span class="show-s">Magazine</span>
+				<span class="hide-s">Bitcoin Magazine</span><span class="show-s">Magazine</span>
 			</a>
 			<span class="sep hide-s"></span>
 			<span class="hide-s">Block <b>{tip.toLocaleString('en-US')}</b></span>
@@ -647,7 +641,7 @@
 	</main>
 
 	<!-- ================= FOOTER (shared with the magazine) ================= -->
-	<BmFooter {tip} {theme} year={2026} home="/bitcoin-magazine-demo" onsearch={() => (searchOpen = true)} ontheme={toggleTheme} />
+	<BmFooter {theme} home="/bitcoin-magazine-demo" onsearch={() => (searchOpen = true)} ontheme={toggleTheme} />
 
 	<!-- ================= SEARCH PALETTE ================= -->
 	{#if searchOpen}
@@ -740,7 +734,7 @@
 								{/each}
 							</div>
 						{/if}
-						<p class="qv-price" class:opt={hasOptions(quick)}>{quickOpt?.price ?? quick.price}</p>
+						<p class="qv-price" class:opt={hasOptions(quick)}>{quickOpt?.price ?? quick.price}{#if quick.renews}<small class="renews">{quick.renews}</small>{/if}</p>
 						{#if quick.stock != null && quick.stock <= 5 && buyable(quick)}<p class="cstock">Only {quick.stock} left</p>{/if}
 						<p class="dr-pay"><span>⚡ Lightning</span><span>₿ On-chain</span><span>◆ Card</span></p>
 						{#if buyable(quick)}
@@ -1119,6 +1113,7 @@
 	.qv-body h3 { font: 500 clamp(28px, 3vw, 38px)/1.05 var(--serif); letter-spacing: -0.02em; margin: 12px 0 14px; }
 	.qv-blurb { font: 400 17px/1.5 var(--serif); color: var(--fg2); margin-bottom: 22px; }
 	.qv-price { font: 600 24px/1 var(--mono); margin: auto 0 16px; padding-top: 8px; }
+	.qv-price .renews { margin-left: 10px; font: 700 10.5px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); vertical-align: middle; }
 	.qv-more { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; min-height: 40px; margin: 6px 0 -8px; font: 700 12px/1 var(--sans); letter-spacing: .02em; color: var(--accent-text) !important; }
 	.qv-more:hover { text-decoration: underline !important; text-underline-offset: 4px; }
 

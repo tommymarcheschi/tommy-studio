@@ -19,30 +19,39 @@
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
 	import SearchPalette from '$lib/bm/SearchPalette.svelte';
 	import BmFooter from '$lib/bm/BmFooter.svelte';
+	import BmHead from '$lib/bm/BmHead.svelte';
+	import SignInNote from '$lib/bm/SignInNote.svelte';
 	import {
-		NOW_LABEL, TIP_HEIGHT, HALVING_FROM, HALVING_TO, agoLabel, lead, leadRelated, topStories, mostRead, river,
+		lead, leadRelated, topStories, mostRead, river,
 		riverFilters, opinion, fronts, markets, shows, covers, navSections, incoming, type Story
 	} from '$lib/bm/data';
+	import { getLive } from '$lib/bm/live.svelte';
+	import {
+		HALVING_FROM, HALVING_TO, agoLabel, blocksAhead, clockLabel, countdown, isoDate, longDate, monthYear, pct, shortDate
+	} from '$lib/bm/snapshot';
 	import { goto } from '$app/navigation';
-	import { articleHref, sectionHref } from '$lib/data/bm-articles';
+	import { articleHref, sectionHref, BMTV_PATH } from '$lib/data/bm-articles';
+	import { SUBSCRIBE_HREF, STORE_PATH } from '$lib/data/bm-store';
 
 	let reduced = false;
 
-	// ---------- live state shared across modules ----------
-	let price = $state(60940);
-	let dir = $state<'up' | 'dn' | ''>('');
-	let tip = $state(TIP_HEIGHT);
+	// ---------- the one clock and the live figures (src/lib/bm/live.svelte.ts) ----------
+	// `at` is the moment the server rendered the page: dates and "3h ago" labels are
+	// worked out from it and stay put. price / tip / fee move after load, and every
+	// place that prints one reads the same value.
+	const live = getLive();
+	const at = live.snap.now;
+	const price = $derived(live.price);
+	const dir = $derived(live.dir);
+	const tip = $derived(live.tip);
 	const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
-	const satsPerDollar = $derived(Math.round(1e8 / price));
+	const satsPerDollar = $derived(live.satsPerDollar);
+	const ago = (min: number) => agoLabel(min, at);
 
 	// ---------- halving clock (lives beside the price in The Chain) ----------
 	const hvLeft = $derived(HALVING_TO - tip);
 	const hvProgress = $derived((tip - HALVING_FROM) / (HALVING_TO - HALVING_FROM));
-	const hvEta = $derived.by(() => {
-		const d = new Date(2026, 11, 2);
-		d.setDate(d.getDate() + Math.round((hvLeft * 10) / 60 / 24));
-		return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-	});
+	const hvEta = $derived(monthYear(blocksAhead(hvLeft, at)));
 	const upNext = shows.filter((sh) => !sh.live).slice(0, 2);
 
 	// ---------- theme (Ink default, Paper optional, remembered) ----------
@@ -86,7 +95,6 @@
 	let flashId = $state<string | null>(null);
 	const filtered = $derived(filter === 'All' ? stream : stream.filter((s) => s.cat === filter));
 	const visible = $derived(expanded ? filtered : filtered.slice(0, 7));
-	const isFilter = (s: string): s is Filter => (riverFilters as readonly string[]).includes(s);
 
 	function showQueued() {
 		stream = [...queued, ...stream];
@@ -97,18 +105,11 @@
 		setTimeout(() => (flashId = null), 2200);
 	}
 
-	// section nav → real behaviour: filter the river, or jump to the vertical
-	const anchorFor = (s: string) =>
-		s === 'Learn' ? sectionHref('Learn') : s === 'Opinion' ? '#opinion' : s === 'BMTV' ? '#bmtv' : s === 'Print' ? '#print' : '#latest';
-	function goSection(e: MouseEvent, s: string) {
-		const f = s === 'News' ? 'All' : s;
-		if (!isFilter(f)) return; // plain anchor jump
-		e.preventDefault();
-		filter = f;
-		expanded = false;
-		document.getElementById('latest')?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth' });
-		history.replaceState(null, '', '#latest');
-	}
+	// the section nav leads to each section's own page (sectionHref); the chips
+	// above the Latest river are what filter it in place
+
+	// "Sign in" explains itself: accounts are part of the backend, not this demo
+	let signIn = $state(false);
 
 	// search pick → open the article
 	const pick = (st: Story) => goto(articleHref(st.title));
@@ -129,10 +130,8 @@
 
 	// scroll-spy: which part of the paper are we reading?
 	let spy = $state<'front' | 'latest' | 'bmtv' | 'opinion' | 'print'>('front');
-	const activeNav = $derived(
-		spy === 'bmtv' ? 'BMTV' : spy === 'opinion' ? 'Opinion' : spy === 'print' ? 'Print'
-			: spy === 'latest' && filter !== 'All' ? filter : 'News'
-	);
+	// only Print is a block on this page now; every other nav entry is a page of its own
+	const activeNav = $derived(spy === 'print' ? 'Print' : '');
 
 	// ---------- newsletter ----------
 	let email = $state('');
@@ -142,9 +141,9 @@
 		if (email.trim()) subscribed = true;
 	}
 
-	// ---------- event countdown (SSR-stable days; ticks on client) ----------
+	// ---------- event countdown: from the shared clock, so the server prints the real figure ----------
 	const EVENT = new Date('2027-07-15T09:00:00-05:00').getTime();
-	let left = $state({ d: 224, h: 0, m: 0, s: 0 });
+	const left = $derived(countdown(EVENT, live.now));
 	const pad = (n: number) => String(n).padStart(2, '0');
 
 	// ---------- scroll choreography ----------
@@ -202,13 +201,6 @@
 			else io.observe(el);
 		});
 
-		const cd = () => {
-			const ms = Math.max(0, EVENT - Date.now());
-			left = { d: Math.floor(ms / 864e5), h: Math.floor(ms / 36e5) % 24, m: Math.floor(ms / 6e4) % 60, s: Math.floor(ms / 1e3) % 60 };
-		};
-		cd();
-		const civ = setInterval(cd, 1000);
-
 		// scroll-spy over the paper's main parts
 		const spyIo = new IntersectionObserver(
 			(es) => es.forEach((en) => { if (en.isIntersecting) spy = (en.target as HTMLElement).dataset.spy as typeof spy; }),
@@ -226,37 +218,28 @@
 			cancelAnimationFrame(raf);
 			io.disconnect();
 			spyIo.disconnect();
-			clearInterval(civ);
 			clearTimeout(arrive);
 			cancelAnimationFrame(velRaf);
 		};
 	});
 
-	const year = 2026;
 	const words = lead.title.split(' ');
 	const coverRows = [covers.slice(0, 6), covers.slice(5).concat(covers.slice(0, 1))];
 </script>
 
-<svelte:head>
-	<title>Bitcoin Magazine — Bitcoin News, Markets & Culture Since 2012</title>
-	<meta name="description" content="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012." />
+<BmHead
+	title="Bitcoin Magazine — Bitcoin News, Markets & Culture Since 2012"
+	description="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012."
+	image={lead.img}
+>
 	<meta name="theme-color" content="#0c0c0d" />
-	<meta property="og:type" content="website" />
-	<meta property="og:site_name" content="Bitcoin Magazine" />
-	<meta property="og:title" content="Bitcoin Magazine — Bitcoin News, Markets & Culture Since 2012" />
-	<meta property="og:description" content="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012." />
-	<meta property="og:image" content="/b27/b25-expo.webp" />
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content="Bitcoin Magazine — Bitcoin News, Markets & Culture Since 2012" />
-	<meta name="twitter:description" content="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012." />
-	<meta name="twitter:image" content="/b27/b25-expo.webp" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
 	<link rel="preload" as="image" href={lead.img} />
 	<!-- apply the remembered theme before first paint (no flash) -->
 	{@html THEME_BOOT}
-</svelte:head>
+</BmHead>
 
 <svelte:window onkeydown={onKey} />
 
@@ -269,7 +252,7 @@
 		<div class="bar-in">
 			<a class="bar-logo" href="#top" aria-label="Bitcoin Magazine — back to top"><BmLogo /></a>
 			<nav class="bar-nav" aria-label="Sections (compact)">
-				{#each navSections as s}<a href={anchorFor(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined} onclick={(e) => goSection(e, s)}>{s}</a>{/each}
+				{#each navSections as s}<a href={sectionHref(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined}>{s}</a>{/each}
 			</nav>
 			<div class="bar-r">
 				<span class="bar-px" class:up={dir === 'up'} class:dn={dir === 'dn'}>
@@ -278,7 +261,7 @@
 				<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label="Search (⌘K)">
 					<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
 				</button>
-				<a class="btn-sub" href="#newsletter">Subscribe</a>
+				<a class="btn-sub" href={SUBSCRIBE_HREF}>Subscribe</a>
 			</div>
 		</div>
 	</div>
@@ -286,17 +269,17 @@
 	<!-- ================= UTILITY STRIP ================= -->
 	<div class="util" id="top">
 		<div class="util-l">
-			<time datetime="2026-12-02"><span class="hide-s">{NOW_LABEL}</span><span class="show-s">Wed, Dec 2</span></time>
+			<time datetime={isoDate(at)}><span class="hide-s">{longDate(at)}</span><span class="show-s">{shortDate(at)}</span></time>
 			<span class="sep"></span>
 			<span class="util-blk">Block <b>{tip.toLocaleString('en-US')}</b></span>
 			<span class="sep hide-s"></span>
 			<span class="hide-s">Vol. XV</span>
 		</div>
 		<div class="util-tape" aria-label="Market snapshot">
-			<span class="tk" class:up={dir === 'up'} class:dn={dir === 'dn'}><i>BTC</i><b>${fmt(price)}</b><em class="pos">+3.1%</em></span>
+			<span class="tk" class:up={dir === 'up'} class:dn={dir === 'dn'}><i>BTC</i><b>${fmt(price)}</b><em class:pos={live.change24 >= 0} class:neg={live.change24 < 0}>{pct(live.change24)}</em></span>
 			<span class="tk"><i>Sats/$</i><b>{fmt(satsPerDollar)}</b></span>
-			<span class="tk"><i>Fees</i><b>6 sat/vB</b></span>
-			<span class="tk"><i>Hashrate</i><b>1.02 ZH/s</b></span>
+			<span class="tk"><i>Fees</i><b>{live.fee} sat/vB</b></span>
+			<span class="tk"><i>Hashrate</i><b>{live.snap.hashrate} ZH/s</b></span>
 		</div>
 		<div class="util-r">
 			<button class="search-pill" onclick={() => (searchOpen = true)}>
@@ -307,7 +290,7 @@
 				<span class="tg" aria-hidden="true"><i></i></span>
 				<span class="hide-s">{theme === 'ink' ? 'Ink' : 'Paper'}</span>
 			</button>
-			<a class="util-link hide-s" href="#newsletter">Sign in</a>
+			<button class="util-link hide-s" type="button" onclick={() => (signIn = true)}>Sign in</button>
 		</div>
 	</div>
 
@@ -320,14 +303,14 @@
 		<h1 class="mast-logo"><BmLogo /><span class="sr">Bitcoin Magazine</span></h1>
 		<div class="mast-flank r">
 			<a href="#print">Today’s print edition →</a>
-			<a href="#bmtv"><i class="onair"></i>BMTV is live</a>
+			<a href={BMTV_PATH}><i class="onair"></i>BMTV is live</a>
 		</div>
 	</header>
 
 	<nav class="secnav" aria-label="Sections" bind:this={navEl}>
 		<div class="secnav-in">
 			{#each navSections as s}
-				<a href={anchorFor(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined} onclick={(e) => goSection(e, s)}>{s}</a>
+				<a href={sectionHref(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined}>{s}</a>
 			{/each}
 		</div>
 		<a class="secnav-pro" href="https://www.bitcoinmagazinepro.com/" target="_blank" rel="noopener">BM Pro <span>Data</span></a>
@@ -341,7 +324,7 @@
 					<p class="kick">
 						<span class="tag">{lead.tag}</span>
 						<span class="cat">{lead.cat}</span>
-						<span class="dim">{agoLabel(lead.ago)}</span>
+						<span class="dim">{ago(lead.ago)}</span>
 					</p>
 					<h2 class="lead-h">
 						<a class="lead-a" href={articleHref(lead.title)} aria-label={lead.title}>
@@ -371,7 +354,7 @@
 
 			<aside class="rail" aria-label="Markets and most read">
 				<div class="tvw">
-					<a class="tvw-screen" href="#bmtv" aria-label="Watch The Open, live now on Bitcoin Magazine TV">
+					<a class="tvw-screen" href={BMTV_PATH} aria-label="Watch The Open, live now on Bitcoin Magazine TV">
 						<img src="/b27/b25-ross.webp" alt="" width="750" height="938" />
 						<span class="tvw-scrim"></span>
 						<span class="tvw-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></span>
@@ -386,7 +369,7 @@
 						{#each upNext as sh}
 							<li><span class="mono">{sh.time}</span><b>{sh.title}</b></li>
 						{/each}
-						<li class="tvw-all"><a class="more" href="#bmtv">Full schedule →</a></li>
+						<li class="tvw-all"><a class="more" href="{BMTV_PATH}#schedule">Full schedule →</a></li>
 					</ul>
 				</div>
 				<div class="mostread">
@@ -414,7 +397,7 @@
 							</p>
 							<h3><span class="u">{s.title}</span></h3>
 							{#if s.dek}<p class="top-dek">{s.dek}</p>{/if}
-							<p class="meta">{s.author} · {agoLabel(s.ago)}</p>
+							<p class="meta">{s.author} · {ago(s.ago)}</p>
 						</a>
 					</article>
 				{/each}
@@ -424,11 +407,11 @@
 		<!-- ================= THE CHAIN ================= -->
 		<section class="chainband" id="chain" aria-label="Live Bitcoin network">
 			<div class="wrap">
-				<BlockStrip bind:tip />
+				<BlockStrip />
 
 				<div class="chain-data">
 					<div class="card mk">
-						<PriceChart bind:price bind:dir />
+						<PriceChart />
 					</div>
 					<div class="chain-side">
 						<div class="hv">
@@ -441,9 +424,9 @@
 						</div>
 						<dl class="chain-stats">
 							<div><dt>Sats per dollar</dt><dd>{fmt(satsPerDollar)}</dd></div>
-							<div><dt>Fees</dt><dd>6 <small>sat/vB</small></dd></div>
-							<div><dt>Hashrate</dt><dd>1.02 <small>ZH/s</small></dd></div>
-							<div><dt>Block reward</dt><dd>3.125 <small>BTC</small></dd></div>
+							<div><dt>Fees</dt><dd>{live.fee} <small>sat/vB</small></dd></div>
+							<div><dt>Hashrate</dt><dd>{live.snap.hashrate} <small>ZH/s</small></dd></div>
+							<div><dt>Block reward</dt><dd>{live.snap.reward} <small>BTC</small></dd></div>
 						</dl>
 					</div>
 				</div>
@@ -463,7 +446,7 @@
 			<div class="riv">
 				<div class="sec-head">
 					<h2 id="latest-h">Latest</h2>
-					<span class="upd">Updated 2:34 PM ET</span>
+					<span class="upd">Updated <time datetime={new Date(live.updated).toISOString()}>{clockLabel(live.updated)}</time></span>
 				</div>
 				<div class="filters" role="toolbar" aria-label="Filter latest stories">
 					{#each riverFilters as f}
@@ -481,7 +464,7 @@
 					{#each visible as s (s.id)}
 						<li class="ri" id="story-{s.id}" class:flash={flashId === s.id} animate:flip={{ duration: 420 }} in:fade={{ duration: 260 }}>
 							<a href={articleHref(s.title)} class:has-img={!!s.img}>
-								<span class="ri-time">{agoLabel(s.ago).replace(' ago', '')}</span>
+								<span class="ri-time">{ago(s.ago).replace(' ago', '')}</span>
 								<div class="ri-body">
 									<p class="kick">
 										{#if s.tag === 'Breaking'}<span class="tag brk">Breaking</span>{/if}
@@ -514,16 +497,17 @@
 						<table class="mkt">
 							<tbody>
 								{#each markets as m}
+									{@const chg = m.sym === 'BTC' ? live.change24 : m.chg}
 									<tr>
 										<th scope="row"><b>{m.sym}</b><span>{m.name}</span></th>
 										<td class="mono">{m.sym === 'BTC' ? fmt(price) : m.px}</td>
-										<td class="mono chg" class:neg={m.chg < 0}>{m.chg > 0 ? '+' : '−'}{Math.abs(m.chg).toFixed(1)}%</td>
+										<td class="mono chg" class:neg={chg < 0}>{pct(chg, 1)}</td>
 									</tr>
 								{/each}
 							</tbody>
 						</table>
 					</div>
-					<a class="card tv-mini" href="#bmtv">
+					<a class="card tv-mini" href={BMTV_PATH}>
 						<span class="tv-mini-h"><span class="eyebrow">Bitcoin Magazine TV</span><span class="onair-tag sm"><i></i>On air</span></span>
 						<p><b>The Open</b> is live — markets, macro and the builders, every weekday.</p>
 						<span class="btn-sub wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Watch BMTV</span>
@@ -535,7 +519,7 @@
 		<!-- ================= BMTV ================= -->
 		<section class="tv" id="bmtv" aria-labelledby="tv-h" data-reveal data-spy="bmtv">
 			<div class="wrap tv-grid">
-				<a class="player" href="#bmtv" aria-label="Watch The Open, live now on Bitcoin Magazine TV">
+				<a class="player" href={BMTV_PATH} aria-label="Watch The Open, live now on Bitcoin Magazine TV">
 					<img use:fadeIn class="fi" src="/b27/b25-ross.webp" alt="" loading="lazy" width="750" height="938" />
 					<div class="pl-scrim"></div>
 					<div class="pl-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></div>
@@ -591,7 +575,7 @@
 					<ul>
 						{#each f.stories as s, i}
 							<li class:first={i === 0}>
-								<a href={articleHref(s.title)}><span class="u">{s.title}</span><span class="meta">{agoLabel(s.ago)}</span></a>
+								<a href={articleHref(s.title)}><span class="u">{s.title}</span><span class="meta">{ago(s.ago)}</span></a>
 							</li>
 						{/each}
 					</ul>
@@ -628,8 +612,8 @@
 				<div class="ar-copy">
 					<p>We’ve printed Bitcoin Magazine since 2012 — the first publication dedicated entirely to Bitcoin. Four limited-run collector’s issues a year, delivered to your door.</p>
 					<div class="ar-cta">
-						<a class="btn-sub" href="/bitcoin-magazine-store-demo">Subscribe to print</a>
-						<a class="btn-ghost" href="/bitcoin-magazine-store-demo">Shop the archive →</a>
+						<a class="btn-sub" href={SUBSCRIBE_HREF}>Subscribe to print</a>
+						<a class="btn-ghost" href="{STORE_PATH}?cat=Issues">Shop the archive →</a>
 					</div>
 				</div>
 			</div>
@@ -637,7 +621,7 @@
 				{#each coverRows as row, r}
 					<div class="ar-row" class:rev={r === 1}>
 						{#each [...row, ...row] as c, i}
-							<a class="cov" href="/bitcoin-magazine-store-demo" tabindex={i >= row.length ? -1 : 0} aria-hidden={i >= row.length}>
+							<a class="cov" href={c.href} tabindex={i >= row.length ? -1 : 0} aria-hidden={i >= row.length}>
 								<img use:fadeIn class="fi" src={c.img} alt={i >= row.length ? '' : `${c.t} cover`} loading="lazy" width="900" height="900" />
 								<span>{c.t}</span>
 							</a>
@@ -665,11 +649,11 @@
 				<p class="dim mono small">Free · 210,000+ readers · Unsubscribe anytime</p>
 			</div>
 			<div class="mail" aria-hidden="true">
-				<div class="mail-bar"><i></i><i></i><i></i><span>The Bitcoin Brief — Thu, Dec 3</span></div>
+				<div class="mail-bar"><i></i><i></i><i></i><span>The Bitcoin Brief — {shortDate(at)}</span></div>
 				<div class="mail-body">
 					<div class="mail-logo"><BmLogo /></div>
-					<p class="mail-k">Good morning. Block {fmt(tip + 140)}.</p>
-					<p class="mail-px">BTC <b>${fmt(price)}</b> <em>+3.1%</em></p>
+					<p class="mail-k">Good morning. Block {fmt(tip)}.</p>
+					<p class="mail-px">BTC <b>${fmt(price)}</b> <em>{pct(live.change24)}</em></p>
 					<ol>
 						{#each topStories.slice(0, 3) as s}<li>{s.title}</li>{/each}
 					</ol>
@@ -679,7 +663,8 @@
 	</main>
 
 	<!-- ================= FOOTER ================= -->
-	<BmFooter {tip} {theme} {year} onsearch={() => (searchOpen = true)} ontheme={toggleTheme} onsection={goSection} />
+	<BmFooter {theme} onsearch={() => (searchOpen = true)} ontheme={toggleTheme} />
+	<SignInNote bind:open={signIn} />
 </div>
 
 <style>
@@ -762,7 +747,8 @@
 	.tk { display: inline-flex; gap: 7px; align-items: baseline; }
 	.tk i { font-style: normal; color: var(--muted); }
 	.tk b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; transition: color .6s; }
-	.tk em.pos { font-family: var(--mono); font-style: normal; color: var(--up); font-size: 11px; }
+	.tk em { font-family: var(--mono); font-style: normal; color: var(--up); font-size: 11px; }
+	.tk em.neg { color: var(--down); }
 	.util-r { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 	.search-pill { display: inline-flex; align-items: center; gap: 8px; background: var(--chip); border: 1px solid var(--line); color: var(--fg2); border-radius: 999px; padding: 6px 8px 6px 12px; font: 500 11.5px/1 var(--mono); cursor: pointer; transition: border-color .2s, color .2s; }
 	.search-pill:hover { border-color: var(--accent); color: var(--fg); }
@@ -771,7 +757,7 @@
 	.tg { position: relative; width: 30px; height: 17px; border-radius: 99px; background: var(--chip); border: 1px solid var(--line2); }
 	.tg i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--fg); transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
 	.theme-btn[aria-pressed='true'] .tg i { transform: translateX(13px); background: var(--accent); }
-	.util-link { color: var(--fg); font-weight: 600; }
+	.util-link { color: var(--fg); font: inherit; font-weight: 600; background: none; border: 0; padding: 0; cursor: pointer; }
 
 	.mast { max-width: var(--max); margin: 0 auto; padding: 34px var(--gut) 26px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; }
 	.mast-logo { display: flex; justify-content: center; transform: translateY(calc(var(--sy, 0) * 28px)) scale(calc(1 - var(--sy, 0) * .1)); opacity: calc(1 - var(--sy, 0) * .7); will-change: transform; }

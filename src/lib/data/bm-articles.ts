@@ -10,31 +10,29 @@
    chart) is in bm-article-extras.ts. The news is sample copy for a demo, not
    real reporting.
    ============================================================ */
-import { lead, leadRelated, topStories, mostRead, river, incoming, opinion, fronts, TIP_HEIGHT, type Story } from '$lib/bm/data';
+import { lead, leadRelated, topStories, mostRead, river, incoming, opinion, fronts, type Story } from '$lib/bm/data';
+import { filedAt, dayLabel, type Snapshot } from '$lib/bm/snapshot';
 import { chapters } from '$lib/bm/anatomy';
 import { COPY } from './bm-article-copy';
 import { EXTRAS, type ArticleBlock } from './bm-article-extras';
 import { allProducts } from './bm-store';
 
-export interface Article {
+/** An article as the feed stores it: everything but the dates, which depend on when it is read. */
+export interface Story0 {
 	slug: string;
 	title: string;
 	dek: string;
 	author: string;
-	/** display date, e.g. "December 2, 2026" */
-	date: string;
-	/** machine date for <time>, e.g. "2026-12-02" */
-	iso: string;
 	cat: string;
 	tag?: string;
 	read: number; // minutes
 	/** minutes before "now" that the story was filed; drives ordering and the "2h ago" label */
 	ago: number;
-	/** the block the story was filed at: the paper is dated in blocks */
-	block: number;
 	/** what the article's picture is: a photograph, a product shot on the store's cream
 	 *  plate, or a plate drawn from the article's own data (src/lib/bm/plate.ts) */
 	art: 'photo' | 'product' | 'plate';
+	/** what a drawn plate is seeded with. Fixed per article, so its drawing never changes as the chain moves on. */
+	seed: number;
 	/** which of the section's two plate drawings this article gets (plate.ts). They alternate
 	 *  down each section's list, newest first, so neighbours never draw the same one. */
 	motif: number;
@@ -50,6 +48,17 @@ export interface Article {
 	 *  key points, tables (bm-article-extras.ts). Empty for most. */
 	blocks: ArticleBlock[];
 }
+/** An article ready for a page: filed `ago` minutes before the page's clock (snapshot.ts). */
+export interface Article extends Story0 {
+	/** display date, e.g. "December 2, 2026" */
+	date: string;
+	/** machine date for <time>, e.g. "2026-12-02" */
+	iso: string;
+	/** the block the story was filed at: the paper is dated in blocks */
+	block: number;
+}
+type Clock = Pick<Snapshot, 'now' | 'tip'>;
+const dated = (a: Story0, at: Clock): Article => ({ ...a, ...filedAt(a.ago, at) });
 
 export const ARTICLE_PATH = '/bitcoin-magazine-demo/article';
 export const slugify = (t: string) =>
@@ -87,25 +96,17 @@ export const SECTIONS: { name: string; blurb: string }[] = [
 	{ name: 'Learn', blurb: 'Bitcoin’s anatomy, explained' }
 ];
 export const findSection = (slug: string) => SECTIONS.find((s) => s.name.toLowerCase() === slug.toLowerCase());
-/** Where a section name leads: its own page, or the homepage block for BMTV and Print. */
+export const BMTV_PATH = `${MAG_PATH}/bmtv`;
+/** Where a section name leads: its own page. Print is the archive block on the homepage. */
 export const sectionHref = (name: string) =>
-	name === 'BMTV' ? `${MAG_PATH}#bmtv` : name === 'Print' ? `${MAG_PATH}#print` : `${MAG_PATH}/section/${name.toLowerCase()}`;
-
-// the paper is dated Wednesday, December 2, 2026 (NOW_LABEL); stories are filed `ago` minutes before
-function filed(ago: number) {
-	const d = new Date(Date.UTC(2026, 11, 2 - Math.floor(ago / 1440), 12));
-	return {
-		date: d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }),
-		iso: d.toISOString().slice(0, 10)
-	};
-}
+	name === 'BMTV' ? BMTV_PATH : name === 'Print' ? `${MAG_PATH}#print` : `${MAG_PATH}/section/${name.toLowerCase()}`;
 
 /* ---------- pictures ----------
    There are four event photographs in the repo. The lead story carries one in the
    feed; the other three are given to one story each, so a photograph never shows
    twice on a screen. Stories about something the store has photographed use that
    product shot. Every other article gets a plate drawn from its own data. */
-type Picture = Pick<Article, 'art' | 'hero' | 'credit'>;
+type Picture = Pick<Story0, 'art' | 'hero' | 'credit'>;
 const bySlug = <T>(byTitle: Record<string, T>) => Object.fromEntries(Object.entries(byTitle).map(([t, v]) => [slugify(t), v]));
 const PHOTOS: Record<string, { src: string; credit: string }> = bySlug({
 	'Texas Strategic Bitcoin Reserve Makes Its Second Purchase': { src: '/b27/b25-crowd.webp', credit: 'The main stage crowd at Bitcoin 2025, Las Vegas. Photo: Bitcoin Magazine' },
@@ -148,10 +149,10 @@ const LEAD_BODY = [
 	'Whether the move holds will depend on the next few sessions. The price is now pressing against the level where it failed twice in November, and a close above it would put the autumn range back in play. A third rejection would leave bitcoin where it started the week: range-bound, waiting for a reason. For now, the reason arrived from an index committee rather than from the chain.'
 ];
 
-function build(): Article[] {
+function build(): Story0[] {
 	const seen = new Set<string>();
-	const out: Article[] = [];
-	const add = (s: Pick<Story, 'title' | 'author' | 'ago' | 'cat'> & Partial<Story>, extra: Partial<Article> = {}) => {
+	const out: Story0[] = [];
+	const add = (s: Pick<Story, 'title' | 'author' | 'ago' | 'cat'> & Partial<Story>, extra: Partial<Story0> = {}) => {
 		const slug = slugify(s.title);
 		if (seen.has(slug)) return;
 		seen.add(slug);
@@ -165,14 +166,12 @@ function build(): Article[] {
 			title: s.title,
 			dek: s.dek ?? copy?.dek ?? 'Placeholder standfirst for this demo article. A real one would sum the story up in a sentence or two.',
 			author: s.author,
-			...filed(s.ago),
 			cat: s.cat,
 			tag: s.tag,
 			read: s.read ?? 4,
 			ago: s.ago,
-			// a block every ten minutes, counted back from the tip
-			block: TIP_HEIGHT - Math.round(s.ago / 10),
 			...pic,
+			seed: 977_614 - Math.round(s.ago / 10),
 			motif: 0,
 			og: pic.hero || OG_FALLBACK,
 			body: isLead ? LEAD_BODY : (copy?.body ?? LOREM),
@@ -202,21 +201,25 @@ function build(): Article[] {
 	return out;
 }
 
-export const articles: Article[] = build();
-export const findArticle = (slug: string) => articles.find((a) => a.slug === (alias.get(slug) ?? slug));
+/** Every article, undated. Pages take theirs through the functions below, which date them against the page's clock. */
+export const articles: Story0[] = build();
 export const articleAliases = alias;
+export const findArticle = (slug: string, at: Clock): Article | undefined => {
+	const a = articles.find((x) => x.slug === (alias.get(slug) ?? slug));
+	return a && dated(a, at);
+};
 
 /** A section's articles, newest first. News is the whole paper, minus the columns and the explainers. */
-export function sectionArticles(name: string): Article[] {
+export function sectionArticles(name: string, at: Clock): Article[] {
 	const list = name === 'News' ? articles.filter((a) => a.cat !== 'Opinion' && a.cat !== 'Learn') : articles.filter((a) => a.cat === name);
-	return [...list].sort((a, b) => a.ago - b.ago);
+	return [...list].sort((a, b) => a.ago - b.ago).map((a) => dated(a, at));
 }
 /** "14m ago" today, a date after that. */
-export const whenLabel = (a: Article) =>
-	a.ago < 1 ? 'Just now' : a.ago < 60 ? `${a.ago}m ago` : a.ago < 1440 ? `${Math.floor(a.ago / 60)}h ago` : a.date.replace(/, \d{4}$/, '');
+export const whenLabel = (a: { ago: number }, now: number) =>
+	a.ago < 1 ? 'Just now' : a.ago < 60 ? `${a.ago}m ago` : a.ago < 1440 ? `${Math.floor(a.ago / 60)}h ago` : dayLabel(now - a.ago * 60_000);
 
 /** "More from Bitcoin Magazine": the same section first, then the newest of the rest. */
-export function moreArticles(a: Article, n = 4): Article[] {
+export function moreArticles(a: Story0, at: Clock, n = 4): Article[] {
 	const others = articles.filter((o) => o.slug !== a.slug);
-	return [...others.filter((o) => o.cat === a.cat), ...others.filter((o) => o.cat !== a.cat)].slice(0, n);
+	return [...others.filter((o) => o.cat === a.cat), ...others.filter((o) => o.cat !== a.cat)].slice(0, n).map((o) => dated(o, at));
 }

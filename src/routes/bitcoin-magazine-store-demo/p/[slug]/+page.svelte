@@ -10,6 +10,7 @@
 	   • On a phone, a buy bar stays at the bottom of the screen
 	     whenever the main button is out of view.
 	   ============================================================ */
+	import BmHead from '$lib/bm/BmHead.svelte';
 	import { onMount } from 'svelte';
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import BagDrawer from '$lib/bm/BagDrawer.svelte';
@@ -130,26 +131,12 @@
 
 	const blurb = $derived(describe(p));
 	const title = $derived(`${p.title} — Bitcoin Magazine Store`);
-	const desc = $derived(`${p.title}, ${price}. ${blurb}`);
+	const desc = $derived(`${p.title}, ${price}${p.renews ? `, ${p.renews.toLowerCase()}` : ''}. ${blurb}`);
 </script>
 
-<svelte:head>
-	<title>{title}</title>
-	<meta name="robots" content="noindex" />
-	<meta name="description" content={desc} />
-	<meta property="og:type" content="product" />
-	<meta property="og:site_name" content="Bitcoin Magazine Store" />
-	<meta property="og:title" content={p.title} />
-	<meta property="og:description" content={desc} />
-	{#if p.img}<meta property="og:image" content={p.img} />{/if}
-	<meta name="twitter:card" content="summary_large_image" />
-	<meta name="twitter:title" content={p.title} />
-	<meta name="twitter:description" content={desc} />
-	{#if p.img}
-		<meta name="twitter:image" content={p.img} />
-		<link rel="preload" as="image" href={p.img} />
-	{/if}
-</svelte:head>
+<BmHead {title} share={p.title} description={desc} image={p.img} type="product" site="Bitcoin Magazine Store">
+	{#if p.img}<link rel="preload" as="image" href={p.img} />{/if}
+</BmHead>
 
 {#snippet bagLink()}
 	<button class="bag-btn" data-bag-button class:pulse={added} onclick={() => (bagOpen = true)} aria-label="Open bag, {bagCount} item{bagCount === 1 ? '' : 's'}">
@@ -202,8 +189,13 @@
 			<div class="info">
 				<p class="eyebrow">{p.cat}</p>
 				<h1 id="pdp-h">{p.title}</h1>
-				<p class="price">{price}</p>
+				<p class="price">{price}{#if p.renews}<span class="renews">{p.renews}</span>{/if}</p>
 				<p class="blurb">{blurb}</p>
+				{#if p.includes}
+					<ul class="incl" aria-label="What you get">
+						{#each p.includes as line}<li>{line}</li>{/each}
+					</ul>
+				{/if}
 
 				{#if options.length}
 					<div class="opts" role="group" aria-label="Choose a format">
@@ -267,7 +259,7 @@
 		<div class="sticky" class:on={barOn} aria-hidden={!barOn} inert={!barOn}>
 			<span class="st-text">
 				<span class="st-t">{p.title}</span>
-				<span class="st-p">{opt ? `${opt.label} · ` : ''}<b>{price}</b></span>
+				<span class="st-p">{opt ? `${opt.label} · ` : ''}<b>{price}</b>{p.renews ? ` · ${p.renews}` : ''}</span>
 			</span>
 			<button class="btn-sub" onclick={add}>{added ? 'Added ✓' : p.status === 'preorder' ? 'Pre-order' : 'Add to bag'}</button>
 		</div>
@@ -332,6 +324,11 @@
 	h1 { font: 500 clamp(34px, 4.2vw, 60px)/1.02 var(--serif); letter-spacing: -0.025em; margin-top: 14px; text-wrap: balance; overflow-wrap: anywhere; }
 	.price { font: 600 clamp(22px, 2.2vw, 28px)/1 var(--mono); font-variant-numeric: tabular-nums; margin-top: 20px; }
 	.blurb { font: 400 clamp(18px, 1.5vw, 20px)/1.5 var(--serif); color: var(--fg2); max-width: 52ch; margin-top: 18px; }
+	/* a subscription says how it bills, right beside what it costs */
+	.renews { margin-left: 12px; padding: 5px 9px 4px; border: 1px solid var(--line2); border-radius: 999px; font: 700 10.5px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); vertical-align: middle; white-space: nowrap; }
+	.incl { list-style: none; padding: 0; margin: 20px 0 0; max-width: 52ch; border-top: 1px solid var(--line); }
+	.incl li { position: relative; padding: 11px 0 11px 22px; border-bottom: 1px solid var(--line); font: 500 13.5px/1.45 var(--sans); color: var(--fg2); }
+	.incl li::before { content: ''; position: absolute; left: 2px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
 	.opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
 	.opt { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: none; font: 700 12px/1 var(--sans); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s; }

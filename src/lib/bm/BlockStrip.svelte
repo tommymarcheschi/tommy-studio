@@ -8,8 +8,12 @@
 	import { onMount } from 'svelte';
 	import { flip } from 'svelte/animate';
 	import BlockDetail from './BlockDetail.svelte';
+	import { getLive } from './live.svelte';
 
-	let { tip = $bindable(977_614) }: { tip?: number } = $props();
+	// the tip and the fee rate live in the page's shared state: this strip is
+	// what moves them, and everything else on the page reads the same values
+	const live = getLive();
+	const tip = $derived(live.tip);
 
 	type Block = { h: number; fee: number; tx: number; mb: number; pool: string; ago: number };
 	const pools = ['Foundry USA', 'AntPool', 'ViaBTC', 'F2Pool', 'MARA Pool', 'SpiderPool', 'OCEAN', 'Luxor'];
@@ -27,10 +31,10 @@
 		};
 	}
 	// SSR-stable initial chain
-	let blocks = $state<Block[]>([0, 1, 2, 3, 4, 5].map((i) => make(tip - i, [2, 11, 19, 31, 38, 52][i])));
+	let blocks = $state<Block[]>([0, 1, 2, 3, 4, 5].map((i) => make(live.snap.tip - i, [2, 11, 19, 31, 38, 52][i])));
 
 	let pending = $state(0.18); // 0..1 fill of the next block
-	let pendingFee = $state(6);
+	const pendingFee = $derived(live.fee);
 	let arrived = $state<number | null>(null);
 
 	// ---- open a block: number = that height, 'next' = the mempool template ----
@@ -56,15 +60,15 @@
 			next -= 1;
 			secs += 1;
 			pending = Math.min(0.97, pending + (reduced ? 0 : 0.012 + rnd() * 0.01));
-			if (rnd() > 0.85) pendingFee = Math.max(2, Math.min(14, pendingFee + (rnd() > 0.5 ? 1 : -1)));
+			if (rnd() > 0.85) live.fee = Math.max(2, Math.min(14, live.fee + (rnd() > 0.5 ? 1 : -1)));
 			// age the chain once a minute
 			if (secs % 60 === 0) blocks = blocks.map((b) => ({ ...b, ago: b.ago + 1 }));
 			if (next <= 0) {
-				tip += 1;
-				const nb = make(tip, 0);
+				live.tip += 1;
+				const nb = make(live.tip, 0);
 				nb.fee = pendingFee;
 				blocks = [nb, ...blocks.slice(0, 5)];
-				arrived = tip;
+				arrived = live.tip;
 				pending = 0.04;
 				next = 65 + Math.round(rnd() * 20);
 				window.setTimeout(() => (arrived = null), 2400);
