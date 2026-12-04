@@ -1,13 +1,16 @@
 <script lang="ts">
 	/* ⌘K / "/" search — the daily-driver shortcut. Filters every
-	   story on the page instantly; ↑↓ to move, ↵ to open, Esc to close. */
+	   article in the paper instantly (news, columns and the Learn
+	   explainers); ↑↓ to move, ↵ to open, Esc to close. */
 	import { tick } from 'svelte';
-	import { allStories, agoLabel, navSections, type Story } from './data';
-	import { sectionHref } from '$lib/data/bm-articles';
+	import { navSections, type Story } from './data';
+	import { articles, sectionHref, whenLabel } from '$lib/data/bm-articles';
 
 	let { open = $bindable(false), onpick }: { open?: boolean; onpick?: (s: Story) => void } = $props();
 
-	const stories = allStories();
+	// every article that has a page, in the paper's own order (today's news first)
+	const stories = articles.map((a) => ({ id: a.slug, cat: a.cat as Story['cat'], title: a.title, author: a.author, ago: a.ago, when: whenLabel(a) }));
+	type Hit = (typeof stories)[number];
 	let q = $state('');
 	let sel = $state(0);
 	let input = $state<HTMLInputElement | null>(null);
@@ -24,7 +27,7 @@
 				const score = (s.title.toLowerCase().startsWith(t) ? 3 : 0) + (s.cat.toLowerCase() === t ? 2 : 0) - s.ago / 10000;
 				return { s, score };
 			})
-			.filter((x): x is { s: Story; score: number } => !!x)
+			.filter((x): x is { s: Hit; score: number } => !!x)
 			.sort((a, b) => b.score - a.score)
 			.map((x) => x.s)
 			.slice(0, 8);
@@ -52,7 +55,7 @@
 		else if (e.key === 'Enter' && results[sel]) { e.preventDefault(); go(results[sel]); }
 		else if (e.key === 'Tab') { e.preventDefault(); } // keep focus in the dialog
 	}
-	function go(s: Story) {
+	function go(s: Hit) {
 		close();
 		// let focus restore first, then hand off so the page can move focus to the story
 		setTimeout(() => (onpick ? onpick(s) : (location.hash = 'latest')), 0);
@@ -107,10 +110,10 @@
 				>
 					<span class="sp-cat">{s.cat}</span>
 					<span class="sp-t">{@html mark(s.title)}</span>
-					<span class="sp-m">{s.author} · {agoLabel(s.ago)}</span>
+					<span class="sp-m">{s.author} · {s.when}</span>
 				</li>
 			{:else}
-				<li class="sp-empty">No stories match “{q}”. Try a section like <b>Mining</b> or an author.</li>
+				<li class="sp-empty">No stories match “{q}”. Try a section like <b>Mining</b> or <b>Learn</b>, or an author.</li>
 			{/each}
 		</ul>
 		<div class="sp-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigate</span><span><kbd>↵</kbd> open</span><span><kbd>/</kbd> search</span><span><kbd>j</kbd><kbd>k</kbd> step through stories</span></div>

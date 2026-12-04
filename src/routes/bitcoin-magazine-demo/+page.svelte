@@ -113,7 +113,7 @@
 
 	// section nav → real behaviour: filter the river, or jump to the vertical
 	const anchorFor = (s: string) =>
-		s === 'Opinion' ? '#opinion' : s === 'BMTV' ? '#bmtv' : s === 'Print' ? '#print' : '#latest';
+		s === 'Learn' ? sectionHref('Learn') : s === 'Opinion' ? '#opinion' : s === 'BMTV' ? '#bmtv' : s === 'Print' ? '#print' : '#latest';
 	function goSection(e: MouseEvent, s: string) {
 		const f = s === 'News' ? 'All' : s;
 		if (!isFilter(f)) return; // plain anchor jump

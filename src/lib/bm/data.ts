@@ -222,7 +222,7 @@ export const covers = [
 	{ t: 'The Quantum Issue', img: '/bmag/products/p10.webp' }
 ];
 
-export const navSections = ['News', 'Markets', 'Policy', 'Technology', 'Mining', 'Culture', 'Opinion', 'BMTV', 'Print'] as const;
+export const navSections = ['News', 'Markets', 'Policy', 'Technology', 'Mining', 'Culture', 'Opinion', 'Learn', 'BMTV', 'Print'] as const;
 
 /** Everything searchable from the ⌘K palette. */
 export function allStories(): Story[] {
