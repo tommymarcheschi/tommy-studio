@@ -6,6 +6,7 @@
 	   bag (bmag-store-bag-v1) the store's own drawer reads.
 	   Inherits the page's theme tokens. No checkout: concept demo.
 	   ============================================================ */
+	import { tick } from 'svelte';
 	import { money, writeBag, STORE_PATH, type BagLine } from '$lib/data/bm-store';
 
 	let { open = $bindable(false), bag = $bindable<BagLine[]>([]) }: { open?: boolean; bag?: BagLine[] } = $props();
@@ -49,7 +50,21 @@
 			else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 		};
 		node.addEventListener('keydown', key);
-		return { destroy() { node.removeEventListener('keydown', key); prev?.focus?.({ preventScroll: true }); } };
+		return {
+			destroy() {
+				node.removeEventListener('keydown', key);
+				// something else (another dialog) may already hold focus: leave it there
+				const a = document.activeElement;
+				if (a && a !== document.body && !node.contains(a)) return;
+				// the opener can be hidden while the bag is open (the phone buy bar), so wait
+				// for the page to settle, and fall back to the bag button if it is still gone
+				tick().then(() => {
+					const usable = (el: HTMLElement | null) => !!el && el !== document.body && el.isConnected && !el.closest('[inert]') && el.getClientRects().length > 0;
+					const to = usable(prev) ? prev : Array.from(document.querySelectorAll<HTMLElement>('[data-bag-button]')).find(usable);
+					to?.focus({ preventScroll: true });
+				});
+			}
+		};
 	}
 </script>
 
@@ -135,7 +150,7 @@
 	.pay { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; font: 500 12px/1 var(--sans); color: var(--fg2); }
 	.pay span { border: 1px solid var(--line2); border-radius: 999px; padding: 7px 10px; }
 	.foot .btn-sub { padding: 14px; }
-	.note { margin-top: 12px; font: 500 12px/1.5 var(--sans); color: var(--muted); }
+	.note { margin-top: 12px; font: 500 12px/1.5 var(--sans); color: var(--fg2); }
 	.note .mono { font-size: .95em; }
 	.empty { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 24px; }
 	.empty p { font: 400 17px/1.5 var(--serif); color: var(--fg2); max-width: 30ch; }

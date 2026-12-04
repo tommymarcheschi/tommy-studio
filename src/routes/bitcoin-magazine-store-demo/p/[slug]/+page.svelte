@@ -87,7 +87,8 @@
 		io.observe(node);
 		return { destroy: () => io.disconnect() };
 	}
-	const barOn = $derived(buyable && !buySeen && !nearEnd && !bagOpen && !zoomOpen);
+	let settled = $state(false); // the load-in has played: the bar doesn't slide in over it
+	const barOn = $derived(settled && buyable && !buySeen && !nearEnd && !bagOpen && !zoomOpen);
 
 	// scroll-reveal: content is visible without JS; only hidden once this runs
 	function reveal(node: HTMLElement) {
@@ -115,6 +116,7 @@
 		addEventListener('storage', sync);
 		const onScroll = () => (nearEnd = innerHeight + scrollY > document.documentElement.scrollHeight - 140);
 		addEventListener('scroll', onScroll, { passive: true });
+		const settleTimer = setTimeout(() => (settled = true), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1300);
 		// arriving with ?bag=open (a link from elsewhere) shows the bag straight away
 		if (new URLSearchParams(location.search).get('bag') === 'open') bagOpen = true;
 		return () => {
@@ -122,6 +124,7 @@
 			removeEventListener('scroll', onScroll);
 			clearTimeout(addedTimer);
 			clearTimeout(openTimer);
+			clearTimeout(settleTimer);
 		};
 	});
 
@@ -149,7 +152,7 @@
 </svelte:head>
 
 {#snippet bagLink()}
-	<button class="bag-btn" class:pulse={added} onclick={() => (bagOpen = true)} aria-label="Open bag, {bagCount} item{bagCount === 1 ? '' : 's'}">
+	<button class="bag-btn" data-bag-button class:pulse={added} onclick={() => (bagOpen = true)} aria-label="Open bag, {bagCount} item{bagCount === 1 ? '' : 's'}">
 		<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1 12h-11z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></svg>
 		<span>Bag</span><b>{bagCount}</b>
 	</button>

@@ -133,7 +133,7 @@
 </script>
 
 <svelte:head>
-	<meta name="theme-color" content="#0c0c0d" />
+	<meta name="theme-color" content={theme === 'paper' ? '#f2ede3' : '#0c0c0d'} />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
