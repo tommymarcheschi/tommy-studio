@@ -35,6 +35,9 @@ export interface Article {
 	/** what the article's picture is: a photograph, a product shot on the store's cream
 	 *  plate, or a plate drawn from the article's own data (src/lib/bm/plate.ts) */
 	art: 'photo' | 'product' | 'plate';
+	/** which of the section's two plate drawings this article gets (plate.ts). They alternate
+	 *  down each section's list, newest first, so neighbours never draw the same one. */
+	motif: number;
 	/** the image file, for a photo or a product shot; empty for a drawn plate */
 	hero: string;
 	/** a real image file for link previews (a drawn plate can't be one) */
@@ -170,6 +173,7 @@ function build(): Article[] {
 			// a block every ten minutes, counted back from the tip
 			block: TIP_HEIGHT - Math.round(s.ago / 10),
 			...pic,
+			motif: 0,
 			og: pic.hero || OG_FALLBACK,
 			body: isLead ? LEAD_BODY : (copy?.body ?? LOREM),
 			placeholder: !isLead && !copy,
@@ -188,6 +192,13 @@ function build(): Article[] {
 			)
 		)
 	);
+	// alternate the two plate drawings down each section, in the order its page lists them
+	const turn = new Map<string, number>();
+	for (const a of [...out].sort((x, y) => x.ago - y.ago)) {
+		if (a.art !== 'plate') continue;
+		a.motif = (turn.get(a.cat) ?? 0) % 2;
+		turn.set(a.cat, a.motif + 1);
+	}
 	return out;
 }
 

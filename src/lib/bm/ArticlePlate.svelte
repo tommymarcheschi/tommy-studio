@@ -6,7 +6,8 @@
 	   • a product shot on the store's cream plate (stories about
 	     something the store has photographed),
 	   • a plate drawn from the article's own data (plate.ts): the
-	     section's motif, seeded by the block it was filed at.
+	     section's motif (one of two), seeded by the block it was
+	     filed at.
 	   It fills whatever box it is put in (the box sets the shape and
 	   must be position: relative), from the 1120px article hero down
 	   to a thumbnail; the caption drops out when there is no room.
@@ -18,14 +19,14 @@
 		eager = false,
 		settle = false
 	}: {
-		a: { art: 'photo' | 'product' | 'plate'; hero: string; cat: string; block: number };
+		a: { art: 'photo' | 'product' | 'plate'; hero: string; cat: string; block: number; motif?: number };
 		/** above the fold: load now, at high priority */
 		eager?: boolean;
 		/** play the homepage's settle (a slow zoom out) as it loads in */
 		settle?: boolean;
 	} = $props();
 
-	const svg = $derived(a.art === 'plate' ? plateSvg(a.cat, a.block) : '');
+	const svg = $derived(a.art === 'plate' ? plateSvg(a.cat, a.block, a.motif) : '');
 </script>
 
 <span class="ap is-{a.art}" class:settle>
