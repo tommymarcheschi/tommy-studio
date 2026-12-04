@@ -271,6 +271,15 @@
 	<title>Bitcoin Magazine — Bitcoin News, Markets & Culture Since 2012</title>
 	<meta name="description" content="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012." />
 	<meta name="theme-color" content="#0c0c0d" />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="Bitcoin Magazine" />
+	<meta property="og:title" content="Bitcoin Magazine — Bitcoin News, Markets & Culture Since 2012" />
+	<meta property="og:description" content="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012." />
+	<meta property="og:image" content="/b27/b25-expo.webp" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content="Bitcoin Magazine — Bitcoin News, Markets & Culture Since 2012" />
+	<meta name="twitter:description" content="The first and most established source of Bitcoin news, markets, policy and culture. Since 2012." />
+	<meta name="twitter:image" content="/b27/b25-expo.webp" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
 	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />

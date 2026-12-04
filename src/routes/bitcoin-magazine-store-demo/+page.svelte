@@ -33,9 +33,9 @@
 	];
 
 	const catalogRaw: Raw[] = [
-		{ title: 'The Quantum Issue, #42', price: 'From $21', cat: 'Issues', img: '/bmag/products/p10.webp', tag: 'Current' },
-		{ title: 'The 2036 Issue, #41', price: 'From $29', cat: 'Issues', img: '/bmag/products/p13.webp' },
-		{ title: 'The Core Issue, #40', price: 'From $29', cat: 'Issues', img: '/bmag/products/p16.webp' },
+		{ title: 'The Quantum Issue, #42', price: 'From $21', cat: 'Issues', img: '/bmag/products/p10.webp', tag: 'Current', options: [{ label: 'Standard', price: '$21' }, { label: 'Collector’s', price: '$49' }] },
+		{ title: 'The 2036 Issue, #41', price: 'From $29', cat: 'Issues', img: '/bmag/products/p13.webp', options: [{ label: 'Standard', price: '$29' }, { label: 'Collector’s', price: '$59' }] },
+		{ title: 'The Core Issue, #40', price: 'From $29', cat: 'Issues', img: '/bmag/products/p16.webp', options: [{ label: 'Standard', price: '$29' }, { label: 'Collector’s', price: '$59' }] },
 		{ title: 'The El Salvador Issue, #24', price: '$79.99', cat: 'Issues', img: '/bmag/products/p7.webp', tag: 'Historic' },
 		{ title: 'The Censorship Resistant Issue, #26', price: '$79.99', cat: 'Issues', img: '/bmag/products/p5.webp', tag: 'Historic' },
 		{ title: 'To The Moon Issue, #25', price: '$79.99', cat: 'Issues', img: '/bmag/products/p6.webp', tag: 'Historic' },
@@ -152,47 +152,85 @@
 		scrollToId('shop');
 	}
 
-	// ---------- bag ----------
-	let bag = $state<{ p: Product; qty: number }[]>([]);
+	// ---------- bag: line items with quantities, saved across reloads ----------
+	// A line is keyed by product + chosen option, so a Standard and a Collector's
+	// copy of the same issue sit on their own rows. The line carries what it needs
+	// to render, so a saved bag survives the catalogue changing underneath it.
+	interface BagLine {
+		key: string;
+		title: string;
+		option?: string;
+		price: string; // display price, e.g. "$21"
+		unit: number; // numeric price for the subtotal
+		img?: string;
+		cat?: string;
+		stock?: number;
+		qty: number;
+	}
+	const BAG_KEY = 'bmag-store-bag-v1';
+	let bag = $state<BagLine[]>([]);
+	let bagReady = false; // set once the saved bag has been read, so we never overwrite it with an empty one
 	let bagOpen = $state(false);
 	let bagPulse = $state(false);
 	let justAdded = $state('');
 	let pulseTimer: ReturnType<typeof setTimeout>;
 	const bagCount = $derived(bag.reduce((n, l) => n + l.qty, 0));
-	const amount = (p: Product) => Number(p.price.replace(/[^0-9.]/g, '')) || 0;
-	const subtotal = $derived(bag.reduce((n, l) => n + amount(l.p) * l.qty, 0));
-	const hasFrom = $derived(bag.some((l) => /from/i.test(l.p.price)));
+	const amount = (price: string) => Number(price.replace(/[^0-9.]/g, '')) || 0;
+	const subtotal = $derived(bag.reduce((n, l) => n + l.unit * l.qty, 0));
+	const hasFrom = $derived(bag.some((l) => /from/i.test(l.price)));
 	const money = (n: number) =>
 		'$' + n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+	$effect(() => {
+		const json = JSON.stringify(bag);
+		if (!bagReady) return;
+		try { localStorage.setItem(BAG_KEY, json); } catch { /* storage blocked */ }
+	});
 
 	const buyable = (p: Product) => !p.auction && p.status !== 'sold_out';
-	const atCap = (l: { p: Product; qty: number }) => l.p.stock != null && l.qty >= l.p.stock;
-	function add(p: Product) {
-		if (!buyable(p)) return;
-		const line = bag.find((l) => l.p.id === p.id);
+	const hasOptions = (p: Product) => (p.options?.length ?? 0) > 1;
+	const atCap = (l: BagLine) => l.stock != null && l.qty >= l.stock;
+	function addLine(p: Product, opt?: { label: string; price: string }) {
+		const key = opt ? `${p.id}__${opt.label}` : p.id;
+		const price = opt?.price ?? p.price;
+		const line = bag.find((l) => l.key === key);
 		if (line && atCap(line)) { bagOpen = true; return; } // no more to add: show them the bag instead
 		if (line) line.qty += 1;
-		else bag.push({ p, qty: 1 });
+		else bag.push({ key, title: p.title, option: opt?.label, price, unit: amount(price), img: p.img, cat: p.cat, stock: p.stock, qty: 1 });
 		justAdded = p.id;
 		bagPulse = true;
 		clearTimeout(pulseTimer);
 		pulseTimer = setTimeout(() => { bagPulse = false; justAdded = ''; }, 1400);
 	}
-	function step(id: string, d: number) {
-		const line = bag.find((l) => l.p.id === id);
+	// the store-wide "Add": a product with formats has to be chosen first
+	function add(p: Product) {
+		if (!buyable(p)) return;
+		if (hasOptions(p)) return openQuick(p);
+		addLine(p);
+	}
+	function step(key: string, d: number) {
+		const line = bag.find((l) => l.key === key);
 		if (!line || (d > 0 && atCap(line))) return;
 		line.qty += d;
 		if (line.qty <= 0) bag = bag.filter((l) => l !== line);
 	}
+	const removeLine = (key: string) => (bag = bag.filter((l) => l.key !== key));
 
 	// ---------- quick view ----------
 	let quick = $state<Product | null>(null);
-	const openQuick = (p: Product) => (quick = p);
+	let chosen = $state(''); // the picked format, when the product has them
+	function openQuick(p: Product) {
+		quick = p;
+		chosen = hasOptions(p) ? p.options![0].label : '';
+	}
 	const closeQuick = () => (quick = null);
-	function quickAdd() {
-		const p = quick;
+	const quickOpt = $derived(quick?.options?.find((o) => o.label === chosen));
+	async function quickAdd() {
+		const p = quick, opt = quickOpt;
 		closeQuick();
-		if (p) add(p);
+		if (!p) return;
+		addLine(p, hasOptions(p) ? opt : undefined);
+		await tick(); // let focus return to the page before the bag takes it
+		bagOpen = true;
 	}
 
 	// ---------- images: a record may have none, or its file may fail ----------
@@ -353,6 +391,14 @@
 		let stored = document.documentElement.dataset.bmTheme;
 		try { stored ??= localStorage.getItem('bm-theme') ?? undefined; } catch { /* private mode */ }
 		if (stored === 'paper' || stored === 'ink') { theme = stored; document.documentElement.dataset.bmTheme = stored; }
+		// the saved bag (not in ?stress, whose fixture items must never be saved as real ones)
+		if (!new URLSearchParams(location.search).has('stress')) {
+			try {
+				const saved = JSON.parse(localStorage.getItem(BAG_KEY) ?? '[]');
+				if (Array.isArray(saved)) bag = saved.filter((l) => l && typeof l.key === 'string' && typeof l.title === 'string' && l.qty > 0);
+			} catch { /* storage blocked or bad JSON: start empty */ }
+			bagReady = true;
+		}
 		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 		// ?stress swaps in fixture records (or a loading / error / empty state)
@@ -401,8 +447,18 @@
 </script>
 
 <svelte:head>
-	<title>The Bitcoin Magazine Store — Issues, Books, Prints & Hardware</title>
+	<title>Bitcoin Magazine Store — Issues, Books, Prints & Hardware</title>
 	<meta name="robots" content="noindex" />
+	<meta name="description" content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card." />
+	<meta property="og:type" content="website" />
+	<meta property="og:site_name" content="Bitcoin Magazine Store" />
+	<meta property="og:title" content="Bitcoin Magazine Store — Issues, Books, Prints & Hardware" />
+	<meta property="og:description" content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card." />
+	<meta property="og:image" content="/bmag/products/p9.webp" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:title" content="Bitcoin Magazine Store — Issues, Books, Prints & Hardware" />
+	<meta name="twitter:description" content="Shop Bitcoin Magazine — collector issues, books, limited fine-art prints and hardware. Pay with Lightning, on-chain, or card." />
+	<meta name="twitter:image" content="/bmag/products/p9.webp" />
 	<meta name="theme-color" content="#0c0c0d" />
 	<link rel="preconnect" href="https://fonts.googleapis.com" />
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
@@ -436,7 +492,7 @@
 	{/each}
 {/snippet}
 
-{#snippet pic(p: Product, alt: string, eager: boolean)}
+{#snippet pic(p: { id: string; img?: string; cat: string }, alt: string, eager: boolean)}
 	{#if p.img && !broken[p.id]}
 		<img src={p.img} {alt} width="900" height="900" loading={eager ? undefined : 'lazy'} use:guard={p.id} />
 	{:else}
@@ -727,20 +783,22 @@
 			</header>
 			{#if bag.length}
 				<ul class="dr-list">
-					{#each bag as l (l.p.id)}
+					{#each bag as l (l.key)}
 						<li animate:flip={{ duration: reduced ? 0 : 300 }}>
-							<span class="plate dr-plate">{@render pic(l.p, '', true)}</span>
+							<span class="plate dr-plate">{@render pic({ id: l.key, img: l.img, cat: l.cat ?? l.title }, '', true)}</span>
 							<div class="dr-body">
-								<p class="dr-cat">{l.p.cat}</p>
-								<p class="dr-t">{l.p.title}</p>
+								{#if l.cat}<p class="dr-cat">{l.cat}</p>{/if}
+								<p class="dr-t">{l.title}</p>
+								{#if l.option}<p class="dr-opt">{l.option}</p>{/if}
 								<div class="dr-row">
-									<div class="qty" role="group" aria-label="Quantity of {l.p.title}">
-										<button aria-label="Remove one" onclick={() => step(l.p.id, -1)}>−</button>
+									<div class="qty" role="group" aria-label="Quantity of {l.title}">
+										<button aria-label="Remove one" onclick={() => step(l.key, -1)}>−</button>
 										<span aria-live="polite">{l.qty}</span>
-										<button aria-label="Add one" disabled={atCap(l)} onclick={() => step(l.p.id, 1)}>+</button>
+										<button aria-label="Add one" disabled={atCap(l)} onclick={() => step(l.key, 1)}>+</button>
 									</div>
-									<span class="dr-px">{l.p.price}</span>
+									<span class="dr-px">{l.price}</span>
 								</div>
+								<button class="dr-rm" onclick={() => removeLine(l.key)} aria-label="Remove {l.title} from bag">Remove</button>
 							</div>
 						</li>
 					{/each}
@@ -787,7 +845,16 @@
 						<button class="btn-sub big wide" data-autofocus aria-disabled="true">{ended(quick) ? 'Auction ended' : 'Place a bid'}</button>
 						<p class="dr-note">Concept demo — bidding isn’t live.</p>
 					{:else}
-						<p class="qv-price">{quick.price}</p>
+						{#if hasOptions(quick)}
+							<div class="qv-opts" role="group" aria-label="Choose a format">
+								{#each quick.options ?? [] as o}
+									<button class="qv-opt" class:on={chosen === o.label} aria-pressed={chosen === o.label} onclick={() => (chosen = o.label)}>
+										<span>{o.label}</span><b>{o.price}</b>
+									</button>
+								{/each}
+							</div>
+						{/if}
+						<p class="qv-price" class:opt={hasOptions(quick)}>{quickOpt?.price ?? quick.price}</p>
 						{#if quick.stock != null && quick.stock <= 5 && buyable(quick)}<p class="cstock">Only {quick.stock} left</p>{/if}
 						<p class="dr-pay"><span>⚡ Lightning</span><span>₿ On-chain</span><span>◆ Card</span></p>
 						{#if buyable(quick)}
@@ -836,8 +903,8 @@
 				{:else}
 					<span class="cprice">{p.price}</span>
 					{#if buyable(p)}
-						<button class="add" class:done={justAdded === p.id} onclick={(e) => { e.stopPropagation(); add(p); }} aria-label="{p.status === 'preorder' ? 'Pre-order' : 'Add'} {p.title}{p.status === 'preorder' ? '' : ' to bag'}">
-							{justAdded === p.id ? 'Added ✓' : p.status === 'preorder' ? 'Pre-order' : 'Add'}
+						<button class="add" class:done={justAdded === p.id} onclick={(e) => { e.stopPropagation(); add(p); }} aria-label={hasOptions(p) ? `Choose a format for ${p.title}` : p.status === 'preorder' ? `Pre-order ${p.title}` : `Add ${p.title} to bag`}>
+							{justAdded === p.id ? 'Added ✓' : hasOptions(p) ? 'Choose' : p.status === 'preorder' ? 'Pre-order' : 'Add'}
 						</button>
 					{:else}
 						<button class="add" disabled onclick={(e) => e.stopPropagation()}>Sold out</button>
@@ -1178,6 +1245,16 @@
 	.dr-body { flex: 1; min-width: 0; }
 	.dr-cat { font: 700 9.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--accent-text); margin-bottom: 6px; }
 	.dr-t { font: 500 18px/1.2 var(--serif); margin-bottom: 10px; }
+	.dr-opt { font: 500 11.5px/1 var(--mono); color: var(--fg2); margin: -4px 0 10px; }
+	.dr-rm { display: inline-flex; align-items: center; min-height: 40px; margin: 2px 0 -12px; padding: 0; background: none; border: none; font: 500 11px/1 var(--mono); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+	.dr-rm:hover { color: var(--accent-text); }
+	.qv-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: auto 0 16px; }
+	.qv-opt { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line2); background: none; font: 700 12px/1 var(--sans); cursor: pointer; transition: border-color .2s, background-color .2s, color .2s; }
+	.qv-opt b { font: 500 12px/1 var(--mono); color: var(--fg2); }
+	.qv-opt:hover { border-color: var(--accent); }
+	.qv-opt.on { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+	.qv-opt.on b { color: inherit; }
+	.qv-price.opt { margin-top: 0; }
 	.dr-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 	.dr-px { font: 600 12.5px/1 var(--mono); white-space: nowrap; }
 	.qty { display: inline-flex; align-items: center; border: 1px solid var(--line2); border-radius: 999px; }

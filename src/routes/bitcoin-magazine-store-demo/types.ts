@@ -10,6 +10,8 @@ export interface Product {
 	tag?: string;
 	blurb?: string;
 	img?: string;
+	/** formats to choose between; each carries its own price, so the bag shows the real figure */
+	options?: { label: string; price: string }[];
 	status?: 'sold_out' | 'preorder';
 	/** units left, when the backend tracks stock */
 	stock?: number;

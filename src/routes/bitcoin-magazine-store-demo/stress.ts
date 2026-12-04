@@ -23,7 +23,7 @@ export function stressData(base: Product[], now: number): { catalog: Product[]; 
 		{ id: 's-free', title: 'A free digital download', price: 'Free', cat: 'Digital', img: pic(6) },
 		{ id: 's-cat', title: 'Something in a category with a long name', price: '$35', cat: 'Apparel & Accessories', img: pic(23) },
 		{ id: 's-cat2', title: 'Conference merchandise', price: '$1,299', cat: 'Bitcoin 2027 Conference', img: pic(22) },
-		{ id: 's-cat3', title: 'A gift card', price: 'From $25', cat: 'Gift cards' }
+		{ id: 's-cat3', title: 'A gift card with many amounts to choose from', price: 'From $25', cat: 'Gift cards', options: ['$25', '$50', '$100', '$250', '$500', '$1,000'].map((v) => ({ label: `${v} gift card`, price: v })) }
 	];
 	// then volume: the real catalogue several times over
 	const bulk = Array.from({ length: 48 }, (_, i) => ({ ...base[i % base.length], id: `s-bulk-${i}` }));
