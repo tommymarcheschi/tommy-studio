@@ -70,7 +70,8 @@
 			h: 'Learn & Data',
 			links: [
 				{ t: 'Guides', href: sectionHref('Learn') },
-				{ t: 'Glossary', href: `${MAG_PATH}/anatomy#glossary` },
+				{ t: 'Glossary', href: `${MAG_PATH}/glossary` },
+				{ t: 'Topics', href: `${MAG_PATH}/topics` },
 				{ t: 'The Chain', href: '#chain', note: 'Live' },
 				{ t: 'Bitcoin’s anatomy', href: `${MAG_PATH}/anatomy` },
 				{ t: 'Bitcoin Magazine Pro', href: 'https://www.bitcoinmagazinepro.com/' }
@@ -79,17 +80,19 @@
 		{
 			h: 'Print & Store',
 			links: [
-				{ t: 'The print edition', href: '#print' },
+				{ t: 'The print edition', href: `${MAG_PATH}/print` },
 				{ t: 'Subscribe to print', href: SUBSCRIBE_HREF },
 				{ t: 'Back issues', href: shelf('Issues') },
 				{ t: 'Books', href: shelf('Books') },
-				{ t: 'The Store', href: STORE_PATH }
+				{ t: 'The Store', href: STORE_PATH },
+				{ t: 'Store help', href: `${STORE_PATH}/help` }
 			]
 		},
 		{
 			h: 'Newsletters & Apps',
 			links: [
-				{ t: 'The Bitcoin Brief', href: '#newsletter', note: 'Daily' },
+				{ t: 'The Bitcoin Brief', href: `${MAG_PATH}/newsletter`, note: 'Daily' },
+				{ t: 'RSS feed', href: `${MAG_PATH}/feed.xml` },
 				{ t: 'BMTV on Substack', href: 'https://watchbmtv.substack.com/' },
 				{ t: 'iPhone app', href: 'https://apps.apple.com/us/app/bitcoin-magazine-news/id6749723428' },
 				{ t: 'Android app', href: 'https://play.google.com/store/apps/details?id=com.anonymous.bmapp' }
@@ -99,6 +102,8 @@
 			h: 'The Magazine',
 			links: [
 				{ t: 'Front page', href: '#top' },
+				{ t: 'Authors', href: `${MAG_PATH}/authors` },
+				{ t: 'Site map', href: `${MAG_PATH}/sitemap` },
 				{ t: 'Advertise', href: 'https://b.tc/advertise' },
 				{ t: 'Jobs', href: 'https://jobs.b.tc/' }
 			]

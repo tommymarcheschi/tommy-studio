@@ -4,7 +4,7 @@
 	   explainers); ↑↓ to move, ↵ to open, Esc to close. */
 	import { tick } from 'svelte';
 	import { navSections, type Story } from './data';
-	import { articles, sectionHref, whenLabel } from '$lib/data/bm-articles';
+	import { articles, sectionHref, whenLabel, MAG_PATH } from '$lib/data/bm-articles';
 	import { getLive } from './live.svelte';
 
 	let { open = $bindable(false), onpick }: { open?: boolean; onpick?: (s: Story) => void } = $props();
@@ -98,7 +98,7 @@
 			</div>
 		{/if}
 
-		<p class="sp-h">{q.trim() ? `${results.length} result${results.length === 1 ? '' : 's'}` : 'Latest'}</p>
+		<p class="sp-h"><span>{q.trim() ? `${results.length} result${results.length === 1 ? '' : 's'}` : 'Latest'}</span>{#if q.trim()}<a href="{MAG_PATH}/search?q={encodeURIComponent(q.trim())}" onclick={close}>All results →</a>{/if}</p>
 		<ul id="sp-list" role="listbox">
 			{#each results as s, i (s.id)}
 				<!-- svelte-ignore a11y_click_events_have_key_events (keyboard handled on the combobox input) -->
@@ -136,7 +136,9 @@
 	kbd { font: 600 10px/1 var(--mono); padding: 3px 5px; border-radius: 4px; border: 1px solid var(--line2); color: var(--muted); background: var(--chip); }
 	.sp-secs { display: flex; gap: 8px; padding: 12px 18px 0; flex-wrap: wrap; }
 	.sp-secs a { font: 700 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); padding: 7px 10px; border-radius: 99px; background: var(--chip); }
-	.sp-h { margin: 0; padding: 14px 18px 6px; font: 700 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+	.sp-h { margin: 0; padding: 14px 18px 6px; font: 700 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; }
+	.sp-h a { color: var(--accent-text); }
+	.sp-h a:hover { text-decoration: underline; text-underline-offset: 3px; }
 	ul { list-style: none; margin: 0; padding: 4px 8px 8px; max-height: 52vh; overflow: auto; }
 	li[role='option'] { display: grid; grid-template-columns: 92px 1fr; grid-template-rows: auto auto; column-gap: 12px; row-gap: 3px; padding: 11px 10px; border-radius: 8px; cursor: pointer; }
 	li.sel { background: var(--chip); }

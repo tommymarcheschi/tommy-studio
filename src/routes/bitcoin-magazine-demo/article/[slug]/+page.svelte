@@ -14,6 +14,8 @@
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import ArticleBlock from '$lib/bm/ArticleBlock.svelte';
 	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
+	import TopicChips from '$lib/bm/TopicChips.svelte';
+	import { authorHref } from '$lib/bm/cms';
 	import { articleHref, sectionHref } from '$lib/data/bm-articles';
 
 	let { data } = $props();
@@ -54,7 +56,7 @@
 				</h1>
 				<p class="dek">{a.dek}</p>
 				<p class="byline">
-					<span>By <b>{a.author}</b></span>
+					<span>By <a class="by" href={authorHref(a.author)}><b class="u">{a.author}</b></a></span>
 					<time datetime={a.iso}>{a.date}</time>
 					<span>Filed at block <span class="mono">{a.block.toLocaleString('en-US')}</span></span>
 					<span><span class="mono">{a.read}</span> min read</span>
@@ -77,6 +79,7 @@
 							<div class="blk" use:reveal><ArticleBlock {b} /></div>
 						{/each}
 					{/each}
+					{#if data.topics.length}<div class="topics"><TopicChips topics={data.topics} label="This article’s topics" /></div>{/if}
 					<p class="end">
 						<span class="mark" aria-hidden="true">₿</span>
 						<span>Filed under <a href={sectionHref(a.cat)}><span class="u">{a.cat}</span></a></span>
@@ -150,6 +153,8 @@
 	.prose .blk { clear: both; margin: 1.7em 0; }
 	.prose .blk + .blk { margin-top: -.4em; }
 
+	.prose .topics { margin-top: 2.4em; }
+	.prose .topics + .end { margin-top: 1.2em; }
 	.prose .end { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; margin-top: 2.4em; padding-top: 20px; border-top: 1px solid var(--line); font: 500 13px/1.3 var(--sans); color: var(--muted); }
 	.end .mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 14px/1 var(--sans); }
 	.end a:not(.btn-ghost) { color: var(--accent-text); font-weight: 700; }

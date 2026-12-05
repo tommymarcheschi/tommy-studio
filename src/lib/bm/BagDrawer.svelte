@@ -5,7 +5,7 @@
 	   use it, on the same saved bag (bmag-store-bag-v1).
 	   It styles itself (it only needs the theme tokens of the .bm
 	   element it sits inside), so it looks the same on both.
-	   No checkout: concept demo.
+	   "Checkout" leads to the order review (/checkout); no payment is taken.
 	   ============================================================ */
 	import { tick } from 'svelte';
 	import { flip } from 'svelte/animate';
@@ -142,8 +142,12 @@
 			<footer class="foot">
 				<p class="sub"><span>Subtotal</span><b>{hasFrom ? 'From ' : ''}{money(subtotal)}</b></p>
 				<p class="pay"><span>⚡ Lightning</span><span>₿ On-chain</span><span>◆ Card</span></p>
-				<button class="checkout" aria-disabled="true">Checkout</button>
-				<p class="note">Concept demo. Checkout isn’t live and no payment is taken. Free tracked shipping over <span class="num">$100</span>.</p>
+				{#if persist}
+					<a class="checkout" href="{STORE_PATH}/checkout" onclick={close}>Checkout</a>
+				{:else}
+					<button class="checkout off" aria-disabled="true">Checkout</button>
+				{/if}
+				<p class="note">Concept demo. You can review the order, but no payment is taken. Free tracked shipping over <span class="num">$100</span>.</p>
 			</footer>
 		{:else}
 			<div class="empty">
@@ -201,7 +205,9 @@
 	.sub b { font: 600 20px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--fg); }
 	.pay { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; font: 500 12px/1 var(--sans); color: var(--fg2); }
 	.pay span { border: 1px solid var(--line2); border-radius: 999px; padding: 7px 10px; }
-	.checkout { display: flex; align-items: center; justify-content: center; width: 100%; padding: 14px; border: none; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 700 12.5px/1 var(--sans); letter-spacing: .02em; opacity: .55; cursor: not-allowed; }
+	.checkout { display: flex; align-items: center; justify-content: center; width: 100%; padding: 14px; border: none; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 700 12.5px/1 var(--sans); letter-spacing: .02em; text-decoration: none; cursor: pointer; transition: filter .2s; }
+	.checkout:hover { filter: brightness(1.06); }
+	.checkout.off { opacity: .55; cursor: not-allowed; filter: none; }
 	.note { margin-top: 12px; font: 500 12px/1.5 var(--sans); color: var(--fg2); }
 	.note .num { font-size: .95em; }
 	.empty { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding: 24px; }
