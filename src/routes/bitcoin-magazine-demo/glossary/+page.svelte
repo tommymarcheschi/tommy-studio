@@ -17,7 +17,7 @@
 <BmHead title="Glossary — Bitcoin Magazine" description="Bitcoin’s vocabulary in plain English: sats, vB, UTXOs, the mempool and the rest, each in one sentence." />
 
 <BmShell kind="magazine" on="Learn" note="A first set of terms. The full glossary comes with the CMS.">
-	<PageTitle eyebrow="Learn" title="Glossary">
+	<PageTitle title="Glossary">
 		{#snippet sub()}The words you’ll keep seeing, one sentence each. <a href="{MAG_PATH}/anatomy"><span class="u">Bitcoin’s anatomy</span> →</a>{/snippet}
 		{#snippet count()}<span class="mono">{data.terms.length}</span> terms{/snippet}
 	</PageTitle>

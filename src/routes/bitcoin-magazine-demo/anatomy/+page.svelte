@@ -141,7 +141,6 @@
 
 	const slug = articleHref; // every explainer has an article page
 	const startHere = chapters.map((c) => ({ c, a: c.articles[0] }));
-	const totalArticles = chapters.reduce((n, c) => n + c.articles.length, 0);
 </script>
 
 <BmHead
@@ -172,7 +171,6 @@
 		<!-- ================= HERO: the dissected block ================= -->
 		<section class="hero">
 			<div class="hero-copy">
-				<p class="eyebrow">Explainers · {chapters.length} chapters · {totalArticles} articles</p>
 				<h1>Bitcoin’s <em>anatomy.</em></h1>
 				<p class="dek">How Bitcoin actually works, from the inside out. Start with a single block, take it apart, and follow each piece to the idea behind it.</p>
 				<div class="hero-cta">
@@ -372,7 +370,6 @@
 	@keyframes up { from { transform: translateY(105%); } }
 	@keyframes pop { from { opacity: 0; transform: scale(.4); } }
 	.hero { max-width: var(--max); margin: 0 auto; padding: 64px var(--gut) 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 56px; align-items: center; }
-	.hero-copy .eyebrow { animation: rise .7s var(--ease) both .15s; }
 	h1 { font: 500 clamp(54px, 7.4vw, 112px)/0.92 var(--serif); letter-spacing: -0.035em; margin: 18px 0 22px; animation: rise .9s var(--ease) both .25s; }
 	.dek { font: 400 21px/1.45 var(--serif); color: var(--fg2); max-width: 40ch; animation: rise .8s var(--ease) both .45s; }
 	.hero-cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 30px; animation: rise .8s var(--ease) both .6s; }

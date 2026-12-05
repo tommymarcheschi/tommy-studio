@@ -272,8 +272,6 @@
 			<time datetime={isoDate(at)}><span class="hide-s">{longDate(at)}</span><span class="show-s">{shortDate(at)}</span></time>
 			<span class="sep"></span>
 			<span class="util-blk">Block <b>{tip.toLocaleString('en-US')}</b></span>
-			<span class="sep hide-s"></span>
-			<span class="hide-s">Vol. XV</span>
 		</div>
 		<div class="util-tape" aria-label="Market snapshot">
 			<span class="tk" class:up={dir === 'up'} class:dn={dir === 'dn'}><i>BTC</i><b>${fmt(price)}</b><em class:pos={live.change24 >= 0} class:neg={live.change24 < 0}>{pct(live.change24)}</em></span>
@@ -296,13 +294,10 @@
 
 	<!-- ================= MASTHEAD ================= -->
 	<header class="mast">
-		<div class="mast-flank l">
-			<span>The first Bitcoin publication</span>
-			<span>Est. 2012</span>
-		</div>
+		<div class="mast-flank l" aria-hidden="true"></div>
 		<h1 class="mast-logo"><BmLogo /><span class="sr">Bitcoin Magazine</span></h1>
 		<div class="mast-flank r">
-			<a href="#print">Today’s print edition →</a>
+			<a href="#print">The print edition →</a>
 			<a href={BMTV_PATH}><i class="onair"></i>BMTV is live</a>
 		</div>
 	</header>
@@ -357,10 +352,9 @@
 					<a class="tvw-screen" href={BMTV_PATH} aria-label="Watch The Open, live now on Bitcoin Magazine TV">
 						<img src="/b27/b25-ross.webp" alt="" width="750" height="938" />
 						<span class="tvw-scrim"></span>
-						<span class="tvw-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></span>
+						<span class="tvw-top"><span class="onair-tag"><i></i>On air</span></span>
 						<span class="tvw-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
 						<span class="tvw-bot">
-							<span class="eyebrow">Bitcoin Magazine TV</span>
 							<span class="tvw-title">The Open</span>
 							<span class="mono tvw-meta">Markets & macro, live · 9:30 AM ET</span>
 						</span>
@@ -433,10 +427,10 @@
 
 				<div class="chain-cta">
 					<p>
-						<b>Want to learn more about <em>Bitcoin’s anatomy?</em></b>
-						<span>Blocks, the mempool, fees and the halving — explained from the inside out.</span>
+						<b>How does it <em>all work?</em></b>
+						<span>Blocks, the mempool, fees and the halving, explained.</span>
 					</p>
-					<a class="btn-sub big" href="/bitcoin-magazine-demo/anatomy">Explore Bitcoin’s anatomy <span aria-hidden="true">→</span></a>
+					<a class="btn-sub big" href="/bitcoin-magazine-demo/anatomy">Bitcoin’s anatomy <span aria-hidden="true">→</span></a>
 				</div>
 			</div>
 		</section>
@@ -493,7 +487,7 @@
 			<aside class="side" aria-label="Markets snapshot and newsletter">
 				<div class="side-in">
 					<div class="card">
-						<div class="card-h"><h2 class="eyebrow">Markets</h2><span class="dim mono">Delayed 15m</span></div>
+						<div class="card-h"><h2 class="eyebrow">Markets</h2></div>
 						<table class="mkt">
 							<tbody>
 								{#each markets as m}
@@ -508,8 +502,8 @@
 						</table>
 					</div>
 					<a class="card tv-mini" href={BMTV_PATH}>
-						<span class="tv-mini-h"><span class="eyebrow">Bitcoin Magazine TV</span><span class="onair-tag sm"><i></i>On air</span></span>
-						<p><b>The Open</b> is live — markets, macro and the builders, every weekday.</p>
+						<span class="tv-mini-h"><span class="onair-tag sm"><i></i>On air</span></span>
+						<p><b>The Open</b> is live now.</p>
 						<span class="btn-sub wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Watch BMTV</span>
 					</a>
 				</div>
@@ -522,18 +516,17 @@
 				<a class="player" href={BMTV_PATH} aria-label="Watch The Open, live now on Bitcoin Magazine TV">
 					<img use:fadeIn class="fi" src="/b27/b25-ross.webp" alt="" loading="lazy" width="750" height="938" />
 					<div class="pl-scrim"></div>
-					<div class="pl-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></div>
+					<div class="pl-top"><span class="onair-tag"><i></i>On air</span></div>
 					<span class="pl-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
 					<div class="pl-bot">
-						<span class="eyebrow">Bitcoin Magazine TV</span>
 						<p class="pl-title">The Open</p>
 						<div class="pl-prog"><i></i></div>
 						<span class="mono dim">9:30 AM ET · Markets & macro, live</span>
 					</div>
 				</a>
 				<div class="tv-side">
-					<h2 id="tv-h">Live, Bitcoin-native coverage. <em>Every weekday.</em></h2>
-					<p>Markets, macro and the builders moving the space — streamed daily and syndicated everywhere. One newsroom, on air.</p>
+					<h2 id="tv-h">BMTV, <em>live every weekday.</em></h2>
+					<p>Markets, macro and the people building Bitcoin. Streamed on X, YouTube and Rumble.</p>
 					<ol class="sched">
 						{#each shows as sh}
 							<li class:now={sh.live}>
@@ -570,7 +563,6 @@
 				<div class="fr">
 					<div class="fr-h">
 						<h2>{f.name}</h2>
-						<span class="mono dim">{f.blurb}</span>
 					</div>
 					<ul>
 						{#each f.stories as s, i}
@@ -587,7 +579,7 @@
 		<!-- ================= B27 ================= -->
 		<section class="event" aria-labelledby="ev-h" data-reveal>
 			<div class="wrap">
-				<p class="eyebrow">The Bitcoin Conference 2027 · Presented by Bitcoin Magazine</p>
+				<p class="eyebrow">The Bitcoin Conference</p>
 				<h2 id="ev-h" class="ev-word" style="--img:url(/b27/hero-poster.webp)">Nashville</h2>
 				<div class="ev-row">
 					<p class="ev-when"><b>July 15–17, 2027</b><span>Music City Center · Nashville, TN</span></p>
@@ -606,11 +598,10 @@
 		<section class="archive" id="print" aria-labelledby="ar-h" bind:this={archiveEl} data-spy="print">
 			<div class="wrap ar-head" data-reveal>
 				<div>
-					<p class="eyebrow">The Archive · 2012 — 2026</p>
 					<h2 id="ar-h">Print Bitcoin,<br /><em>not money.</em></h2>
 				</div>
 				<div class="ar-copy">
-					<p>We’ve printed Bitcoin Magazine since 2012 — the first publication dedicated entirely to Bitcoin. Four limited-run collector’s issues a year, delivered to your door.</p>
+					<p>Bitcoin Magazine has been in print since 2012. Four issues a year, delivered to your door.</p>
 					<div class="ar-cta">
 						<a class="btn-sub" href={SUBSCRIBE_HREF}>Subscribe to print</a>
 						<a class="btn-ghost" href="{STORE_PATH}?cat=Issues">Shop the archive →</a>
@@ -634,11 +625,10 @@
 		<!-- ================= NEWSLETTER ================= -->
 		<section class="brief wrap" id="newsletter" aria-labelledby="nl-h" data-reveal>
 			<div class="brief-copy">
-				<p class="eyebrow">The Bitcoin Brief · Daily</p>
-				<h2 id="nl-h">The day in Bitcoin, <em>before the open.</em></h2>
-				<p>Markets, policy and the one story that matters — written by our newsroom, in your inbox at 7 AM ET.</p>
+				<h2 id="nl-h">The Bitcoin <em>Brief.</em></h2>
+				<p>The day in Bitcoin before the market opens: markets, policy and the one story that matters, in your inbox at 7 AM ET.</p>
 				{#if subscribed}
-					<p class="subbed" role="status">You’re in. Check {email} to confirm. ✦</p>
+					<p class="subbed" role="status">You’re in. Check {email} to confirm.</p>
 				{:else}
 					<form class="nl-form" onsubmit={subscribe}>
 						<label class="sr" for="nl-email">Email address</label>
@@ -646,7 +636,6 @@
 						<button class="btn-sub" type="submit">Subscribe free</button>
 					</form>
 				{/if}
-				<p class="dim mono small">Free · 210,000+ readers · Unsubscribe anytime</p>
 			</div>
 			<div class="mail" aria-hidden="true">
 				<div class="mail-bar"><i></i><i></i><i></i><span>The Bitcoin Brief — {shortDate(at)}</span></div>
@@ -683,7 +672,6 @@
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 	.mono { font-family: var(--mono); }
 	.dim { color: var(--muted); }
-	.small { font-size: 11px; }
 	.wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
 	.skip { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 10px 14px; background: var(--accent); color: var(--on-accent) !important; font-weight: 700; border-radius: 6px; transform: translateY(-150%); transition: transform .2s; }
 	.skip:focus { transform: none; }
@@ -827,7 +815,6 @@
 	.tvw-play::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; border: 1px solid rgba(247,147,26,.5); animation: ring 2.4s ease-out infinite; }
 	.tvw-screen:hover .tvw-play { transform: scale(1.1); }
 	.tvw-bot { position: absolute; left: 16px; right: 76px; bottom: 14px; display: flex; flex-direction: column; gap: 7px; }
-	.tvw-bot .eyebrow { color: #f7931a; }
 	.tvw-title { font: 500 28px/1 var(--serif); letter-spacing: -0.015em; }
 	.tvw-meta { font-size: 10.5px; color: #b8b3aa; }
 	.tvw-next li { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--muted); }
@@ -967,7 +954,6 @@
 	.fr:last-child { padding-right: 0; }
 	.fr-h { border-top: 3px solid var(--fg); padding-top: 14px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 6px; }
 	.fr-h h2 { font: 500 30px/1 var(--serif); }
-	.fr-h .mono { font-size: 10.5px; }
 	.fr ul { flex: 1; }
 	.fr li a { display: flex; flex-direction: column; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); font: 500 17px/1.25 var(--serif); }
 	.fr li.first a { font-size: 21px; }
@@ -1133,7 +1119,6 @@
 		.side-in { grid-template-columns: 1fr; }
 		.tv { padding: 56px 0; }
 		.pl-play { width: 56px; height: 56px; margin: -28px 0 0 -28px; top: 36%; }
-		.pl-bot .eyebrow { display: none; }
 		.player { aspect-ratio: 1 / 1; }
 		.v-grid { grid-template-columns: 1fr; }
 		.voice, .voice:first-child { padding: 26px 0; border-left: none; border-bottom: 1px solid var(--line); }

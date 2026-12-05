@@ -187,7 +187,6 @@
 	<div class="pc-head">
 		<div class="pc-id">
 			<span class="pc-sym"><i class="pc-btc" aria-hidden="true">₿</i>BTC / USD</span>
-			<span class="pc-src">Bitcoin Magazine Pro index</span>
 		</div>
 		<span class="pc-state" class:live={hover === null}>
 			<i></i>{hover === null ? 'Live' : stamp(idx)}
@@ -268,7 +267,6 @@
 	.pc-id { display: flex; flex-direction: column; gap: 3px; }
 	.pc-sym { display: inline-flex; align-items: center; gap: 8px; font: 700 11px/1 var(--sans); letter-spacing: .14em; }
 	.pc-btc { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: 11px; letter-spacing: 0; }
-	.pc-src { font: 500 10px/1 var(--mono); color: var(--muted); letter-spacing: .02em; }
 	.pc-state { display: inline-flex; align-items: center; gap: 6px; font: 600 10px/1 var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-variant-numeric: tabular-nums; }
 	.pc-state i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
 	.pc-state.live { color: var(--up); }

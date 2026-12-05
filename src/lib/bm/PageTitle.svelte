@@ -16,7 +16,7 @@
 		sub,
 		count
 	}: {
-		eyebrow: string;
+		eyebrow?: string;
 		title: string;
 		/** a long name (a person's, a search query): set a size down */
 		small?: boolean;
@@ -28,7 +28,7 @@
 </script>
 
 <header class="pt wrap">
-	<p class="eyebrow">{eyebrow}</p>
+	{#if eyebrow}<p class="eyebrow">{eyebrow}</p>{/if}
 	<h1 class:small>{title}</h1>
 	{#if sub || count}
 		<p class="sub">
@@ -42,7 +42,8 @@
 	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 	.pt { padding-top: clamp(32px, 5vw, 64px); padding-bottom: clamp(20px, 2.6vw, 32px); }
 	.eyebrow { animation: rise .7s var(--ease) both .15s; }
-	h1 { font: 500 clamp(56px, 10vw, 140px)/.92 var(--serif); letter-spacing: -0.04em; margin-top: 12px; animation: rise .9s var(--ease) both .25s; overflow-wrap: anywhere; text-wrap: balance; }
+	h1 { font: 500 clamp(56px, 10vw, 140px)/.92 var(--serif); letter-spacing: -0.04em; animation: rise .9s var(--ease) both .25s; overflow-wrap: anywhere; text-wrap: balance; }
+	.eyebrow + h1 { margin-top: 12px; }
 	h1.small { font-size: clamp(44px, 7vw, 96px); letter-spacing: -0.035em; }
 	.sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-top: 18px; font: 400 clamp(19px, 1.8vw, 24px)/1.35 var(--serif); color: var(--fg2); animation: rise .8s var(--ease) both .4s; }
 	.sub :global(a) { color: var(--accent-text); }

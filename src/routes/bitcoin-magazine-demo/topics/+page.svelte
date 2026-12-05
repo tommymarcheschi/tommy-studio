@@ -15,7 +15,7 @@
 <BmHead title="Topics — Bitcoin Magazine" description="The subjects Bitcoin Magazine keeps returning to, across every section." />
 
 <BmShell kind="magazine" note="Sample articles for a redesign proposal. Not real reporting.">
-	<PageTitle eyebrow="Across the paper" title="Topics">
+	<PageTitle title="Topics">
 		{#snippet sub()}Subjects that run across sections.{/snippet}
 		{#snippet count()}<span class="mono">{data.topics.length}</span> topics{/snippet}
 	</PageTitle>
