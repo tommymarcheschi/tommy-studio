@@ -97,9 +97,9 @@ export const SECTIONS: { name: string; blurb: string }[] = [
 ];
 export const findSection = (slug: string) => SECTIONS.find((s) => s.name.toLowerCase() === slug.toLowerCase());
 export const BMTV_PATH = `${MAG_PATH}/bmtv`;
-/** Where a section name leads: its own page. Print is the archive block on the homepage. */
+/** Where a section name leads: its own page. BMTV and Print have pages of their own. */
 export const sectionHref = (name: string) =>
-	name === 'BMTV' ? BMTV_PATH : name === 'Print' ? `${MAG_PATH}#print` : `${MAG_PATH}/section/${name.toLowerCase()}`;
+	name === 'BMTV' ? BMTV_PATH : name === 'Print' ? `${MAG_PATH}/print` : `${MAG_PATH}/section/${name.toLowerCase()}`;
 
 /* ---------- pictures ----------
    There are four event photographs in the repo. The lead story carries one in the

@@ -2,7 +2,8 @@
 	/* ============================================================
 	   Bitcoin Magazine TV (concept demo).
 	   Where every "Watch BMTV" and "Full schedule" on the homepage
-	   leads: what is on air, the day's schedule and recent episodes.
+	   leads: what is on air, the day's schedule and recent episodes,
+	   each of which opens its own page (bmtv/[slug]).
 	   Built from the same programme data as the homepage block
 	   (shows and episodes in src/lib/bm/data.ts). Nothing plays:
 	   the player is a still, and says so.
@@ -14,6 +15,7 @@
 	import { shows, episodes } from '$lib/bm/data';
 	import { getLive } from '$lib/bm/live.svelte';
 	import { agoLabel, longDate } from '$lib/bm/snapshot';
+	import { episodeHref } from '$lib/bm/cms';
 
 	const at = getLive().snap.now;
 	const onAir = shows.find((s) => s.live) ?? shows[0];
@@ -67,15 +69,15 @@
 		<div class="sec-head"><h2 id="ep-h">Recent episodes</h2><span class="count">{episodes.length} episodes</span></div>
 		<ul class="grid">
 			{#each episodes as e}
-				<li class="ep">
+				<li><a class="ep" href={episodeHref(e)}>
 					<span class="tile t{tint(e.show)}" aria-hidden="true">
 						<span class="tile-show">{e.show}</span>
 						<span class="tile-len mono">{length(e.mins)}</span>
 						<span class="tile-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
 					</span>
 					<span class="kick"><span class="cat">{e.show}</span><span class="when">{agoLabel(e.ago, at)}</span></span>
-					<h3>{e.title}</h3>
-				</li>
+					<h3><span class="u">{e.title}</span></h3>
+				</a></li>
 			{/each}
 		</ul>
 	</section>

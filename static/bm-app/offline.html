@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- Bitcoin Magazine (concept demo) — what the installed app shows with no connection, for a
+     page that was never opened on this device. The service worker (/bm-sw.js) keeps this file
+     and answers with it. It carries its own styles and needs nothing else, so it always draws.
+     Colours are the site's Ink and Paper tokens (src/lib/bm/tokens.css). -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex" />
+		<title>Offline — Bitcoin Magazine</title>
+		<script>try { var t = localStorage.getItem('bm-theme'); if (t) document.documentElement.dataset.bmTheme = t; } catch (e) {}</script>
+		<style>
+			:root { --bg: #0c0c0d; --fg: #f3eee5; --fg2: #bdb8ae; --line2: #36363c; --accent: #f7931a; --accent-text: #f7931a; }
+			:root[data-bm-theme='paper'] { --bg: #f2ede3; --fg: #15130f; --fg2: #4a463f; --line2: #c4baa8; --accent: #f08a10; --accent-text: #a24c00; }
+			* { box-sizing: border-box; }
+			body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; justify-content: center; padding: 32px clamp(16px, 5vw, 64px); background: var(--bg); color: var(--fg); font-family: 'Montserrat', system-ui, sans-serif; }
+			.k { margin: 0; font-weight: 700; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent-text); }
+			h1 { margin: 14px 0 0; font: 500 clamp(44px, 8vw, 112px)/.95 'EB Garamond', Georgia, serif; letter-spacing: -0.035em; text-wrap: balance; }
+			p.d { margin: 20px 0 0; max-width: 44ch; font: 400 clamp(19px, 1.8vw, 24px)/1.4 'EB Garamond', Georgia, serif; color: var(--fg2); }
+			.a { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+			a, button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 20px; border-radius: 999px; font: 700 12.5px/1 'Montserrat', system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+			button { background: var(--accent); color: #1a1206; border: 0; }
+			a { color: var(--fg); border: 1px solid var(--line2); }
+			:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+		</style>
+	</head>
+	<body>
+		<p class="k">Bitcoin Magazine · No connection</p>
+		<h1>The next block will come.</h1>
+		<p class="d">You’re offline, and this page hasn’t been opened on this device before. Anything you have already read is still here.</p>
+		<p class="a">
+			<button type="button" onclick="location.reload()">Try again</button>
+			<a href="/bitcoin-magazine-demo">Front page</a>
+		</p>
+	</body>
+</html>
