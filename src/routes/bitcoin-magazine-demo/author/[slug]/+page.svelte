@@ -24,7 +24,7 @@
 
 <BmShell kind="magazine" note="Sample bylines for a redesign proposal. Not real reporting.">
 	{#key a.slug}
-		<PageTitle eyebrow={a.desk ? 'Desk' : 'Author'} title={a.name} small>
+		<PageTitle title={a.name} small>
 			{#snippet sub()}
 				{a.role ?? (a.desk ? 'A Bitcoin Magazine desk byline' : 'Bitcoin Magazine')}{#if a.beats.length}. Files to
 					{#each a.beats.slice(0, 3) as b, i}{i ? (i === Math.min(a.beats.length, 3) - 1 ? ' and ' : ', ') : ''}<a href={sectionHref(b)}><span class="u">{b}</span></a>{/each}.{/if}

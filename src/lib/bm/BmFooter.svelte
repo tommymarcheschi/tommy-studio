@@ -91,7 +91,7 @@
 		{
 			h: 'Newsletters & Apps',
 			links: [
-				{ t: 'The Bitcoin Brief', href: `${MAG_PATH}/newsletter`, note: 'Daily' },
+				{ t: 'The Bitcoin Brief', href: `${MAG_PATH}/newsletter` },
 				{ t: 'RSS feed', href: `${MAG_PATH}/feed.xml` },
 				{ t: 'BMTV on Substack', href: 'https://watchbmtv.substack.com/' },
 				{ t: 'iPhone app', href: 'https://apps.apple.com/us/app/bitcoin-magazine-news/id6749723428' },
@@ -361,7 +361,7 @@
 	<div class="fwrap">
 		<!-- A. sign-off -->
 		<div class="f-head">
-			<p class="f-line" id="foot-h">The first Bitcoin publication. <em>In print and on chain since 2012.</em></p>
+			<p class="f-line" id="foot-h">The first Bitcoin publication. <em>Since 2012.</em></p>
 			<div class="f-acts">
 				<a class="f-cta" href={to('#newsletter')}>Subscribe free</a>
 				{#if onsearch}
@@ -406,9 +406,8 @@
 		<!-- D. BTC Inc. -->
 		<section class="f-inc" aria-labelledby="fi-h">
 			<div class="inc-id">
-				<p class="inc-k">A BTC Inc. company</p>
 				<h2 id="fi-h"><a href="https://b.tc" target="_blank" rel="noopener">BTC<span> Inc.</span></a></h2>
-				<p class="inc-d">The leader in Bitcoin media and intelligence. Bitcoin Magazine is published by BTC Inc., a subsidiary of Nakamoto Inc. <span class="nw">(NASDAQ: NAKA)</span>.</p>
+				<p class="inc-d">Bitcoin Magazine is published by BTC Inc., a subsidiary of Nakamoto Inc. <span class="nw">(NASDAQ: NAKA)</span>.</p>
 				<ul class="inc-links">
 					<li><a href="https://b.tc/about" target="_blank" rel="noopener">About</a></li>
 					<li><a href="https://b.tc/news" target="_blank" rel="noopener">News</a></li>
@@ -459,7 +458,7 @@
 			<ul class="lg">
 				{#each legal as l}<li><a href={l.href} {...attrs(l.href)}>{l.t}</a></li>{/each}
 			</ul>
-			<p class="colo">Vol. XV <span>·</span> Block {tip.toLocaleString('en-US')} <span>·</span> Concept redesign, demo data</p>
+			<p class="colo">Concept redesign, demo data</p>
 			<a class="totop" href="#top">Back to top <span aria-hidden="true">↑</span></a>
 		</div>
 	</div>

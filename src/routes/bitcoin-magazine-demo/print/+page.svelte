@@ -25,8 +25,8 @@
 />
 
 <BmShell kind="magazine" on="Print" note="Covers and prices are real store items, used to fill the layout. Nothing can be bought here.">
-	<PageTitle eyebrow="In print since 2012" title="Print">
-		{#snippet sub()}Print Bitcoin, <em>not money.</em> Four issues a year, made to be kept.{/snippet}
+	<PageTitle title="Print">
+		{#snippet sub()}Four issues a year, made to be kept.{/snippet}
 		{#snippet count()}<span class="mono">{data.issues.length}</span> issues in print{/snippet}
 	</PageTitle>
 
@@ -36,7 +36,7 @@
 				<img src={current.img} alt="{current.title} cover" width="900" height="900" fetchpriority="high" />
 			</a>
 			<div class="now-text">
-				<p class="eyebrow">On the press now · {no(current.number)}</p>
+				<p class="eyebrow">Current issue · {no(current.number)}</p>
 				<h2 id="now-h">{current.title}</h2>
 				<p class="lede">The current issue of Bitcoin Magazine, in a standard and a collector’s edition. Subscribers get it first, with the digital edition the day it is published.</p>
 				<p class="acts">
@@ -46,7 +46,6 @@
 				<ul class="facts">
 					<li><b>4</b><span>issues a year, one each quarter</span></li>
 					<li><b>$79</b><span>a year, print and digital</span></li>
-					<li><b>2012</b><span>the year of the first issue</span></li>
 				</ul>
 			</div>
 		</section>
@@ -81,7 +80,7 @@
 	.lede { font: 400 clamp(18px, 1.5vw, 21px)/1.45 var(--serif); color: var(--fg2); max-width: 46ch; }
 	.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 6px; }
 	.acts .btn-ghost { min-height: 50px; }
-	.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 14px; padding-top: 20px; border-top: 1px solid var(--line); }
+	.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 14px; padding-top: 20px; border-top: 1px solid var(--line); }
 	.facts li { display: flex; flex-direction: column; gap: 6px; }
 	.facts b { font: 500 clamp(28px, 3vw, 40px)/1 var(--serif); letter-spacing: -0.02em; }
 	.facts span { font: 500 12px/1.35 var(--sans); color: var(--muted); }

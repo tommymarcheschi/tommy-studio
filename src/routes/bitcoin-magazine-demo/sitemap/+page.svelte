@@ -19,7 +19,7 @@
 <BmHead title="Site Map — Bitcoin Magazine" description="Every page of the Bitcoin Magazine redesign: the paper, BMTV, Learn, print, the store and reader accounts." />
 
 <BmShell kind="magazine" note="The plan for the whole site, and how far this demo has got.">
-	<PageTitle eyebrow="The whole site" title="Site map">
+	<PageTitle title="Site map">
 		{#snippet sub()}Every page, what it is for, and where its content comes from.{/snippet}
 		{#snippet count()}<span class="mono">{siteCounts.built}</span> built · <span class="mono">{siteCounts.backend}</span> need the backend · <span class="mono">{siteCounts.external}</span> elsewhere{/snippet}
 	</PageTitle>

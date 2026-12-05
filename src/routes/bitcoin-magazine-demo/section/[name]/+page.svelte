@@ -26,7 +26,6 @@
 <BmShell kind="magazine" on={s.name} note="Sample articles for a redesign proposal. Not real reporting.">
 	{#key s.name}
 		<header class="shead wrap">
-			<p class="eyebrow">Section</p>
 			<h1>{s.name}</h1>
 			<p class="sub">
 				<span>{s.blurb}{#if s.name === 'Learn'}. <a class="hub" href="/bitcoin-magazine-demo/anatomy"><span class="u">Start with the anatomy of Bitcoin</span> <span aria-hidden="true">→</span></a>{/if}</span>
@@ -85,7 +84,6 @@
 	@keyframes unveil { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
 
 	.shead { padding-top: clamp(32px, 5vw, 64px); }
-	.shead .eyebrow { animation: rise .7s var(--ease) both .15s; }
 	h1 { font: 500 clamp(56px, 10vw, 140px)/.92 var(--serif); letter-spacing: -0.04em; margin-top: 12px; animation: rise .9s var(--ease) both .25s; overflow-wrap: anywhere; }
 	.sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-top: 18px; font: 400 clamp(19px, 1.8vw, 24px)/1.35 var(--serif); color: var(--fg2); animation: rise .8s var(--ease) both .4s; }
 	.hub { color: var(--accent-text); white-space: nowrap; }
