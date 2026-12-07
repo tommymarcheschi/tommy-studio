@@ -24,7 +24,7 @@
 	import BmFooter from '$lib/bm/BmFooter.svelte';
 	import BagDrawer from '$lib/bm/BagDrawer.svelte';
 
-	import { demo, BAG_KEY, amount, productHref, describe, type Product, type BagLine } from '$lib/data/bm-store';
+	import { demo, BAG_KEY, amount, productHref, describe, STORE_PATH, type Product, type BagLine } from '$lib/data/bm-store';
 
 	// the demo ships its records from src/lib/data/bm-store.ts (shared with the
 	// product pages); a live store would fetch them. Either way everything below
@@ -481,7 +481,7 @@
 	<header class="mast">
 		<div class="mast-flank l">
 			<span>Magazines, books, prints &amp; hardware</span>
-			<span>Concept demo · no live checkout</span>
+			<span>Concept demo · no live checkout · <a href="{STORE_PATH}/admin">Store admin →</a></span>
 		</div>
 		<h1 class="mast-logo">
 			<BmLogo label="" />

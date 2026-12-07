@@ -10,6 +10,7 @@
 	import { getLive } from '$lib/bm/live.svelte';
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
+	import MagCover from '$lib/bm/MagCover.svelte';
 	import { SECTIONS, articleHref, sectionHref, whenLabel } from '$lib/data/bm-articles';
 
 	let { data } = $props();
@@ -69,7 +70,7 @@
 								<span class="row-h"><span class="u">{a.title}</span></span>
 								<span class="meta">By <b>{a.author}</b> · <span class="mono">{a.read}</span> min read</span>
 							</span>
-							<span class="row-img"><ArticlePlate {a} /></span>
+							<span class="row-img"><MagCover {a} lines={false} /></span>
 						</a>
 					</li>
 				{/each}
@@ -112,18 +113,17 @@
 	.top-dek { font: 400 clamp(18px, 1.5vw, 21px)/1.45 var(--serif); color: var(--fg2); }
 
 	.list { padding-bottom: clamp(48px, 6vw, 88px); }
-	.list a { display: grid; grid-template-columns: 92px minmax(0, 1fr) 132px; gap: clamp(14px, 2.4vw, 32px); align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
+	.list a { display: grid; grid-template-columns: 92px minmax(0, 1fr) 112px; gap: clamp(14px, 2.4vw, 32px); align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
 	.list .when { align-self: start; padding-top: 3px; }
 	.row-text { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 	.row-h { font: 500 clamp(21px, 2.1vw, 30px)/1.12 var(--serif); letter-spacing: -0.015em; overflow-wrap: anywhere; }
-	.row-img { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--bg2); }
+	.row-img { display: block; padding: 4px 0 6px; }
 	.none { padding: 64px var(--gut) 96px; font: 400 22px/1.3 var(--serif); color: var(--fg2); }
 
 	@media (max-width: 760px) {
 		.others { margin-left: 0; margin-right: 0; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 40px; }
 		.top { grid-template-columns: 1fr; gap: 18px; }
-		.list a { grid-template-columns: minmax(0, 1fr) 84px; gap: 14px; align-items: start; padding: 18px 0; }
+		.list a { grid-template-columns: minmax(0, 1fr) 78px; gap: 14px; align-items: start; padding: 18px 0; }
 		.list .when { grid-column: 1 / -1; padding: 0; margin-bottom: -6px; }
-		.row-img { aspect-ratio: 1; }
 	}
 </style>

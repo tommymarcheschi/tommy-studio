@@ -96,6 +96,7 @@ export const SITEMAP: SiteGroup[] = [
 			{ path: '/p/[slug]', title: 'Product', what: 'One item: pictures, formats, what is included', status: 'built', href: s('/p/the-quantum-issue-42'), tables: ['products', 'product_variants', 'media'] },
 			{ path: '/checkout', title: 'Checkout', what: 'The bag as an order: contact, shipping and the three ways to pay. Payment itself needs the backend', status: 'built', href: s('/checkout'), tables: ['product_variants', '+orders', '+order_items'] },
 			{ path: '/help', title: 'Help', what: 'Shipping, returns, paying in bitcoin, subscriptions', status: 'built', href: s('/help'), tables: [] },
+			{ path: '/admin', title: 'Store admin', what: 'Orders, shipping, products, customers, print subscribers and discount codes, on sample data. Subscriptions and codes need tables of their own', status: 'built', href: s('/admin'), tables: ['+products', '+product_variants', '+orders', 'order_items', 'profiles'] },
 			{ path: '/orders/[id]', title: 'Order', what: 'A receipt and where the parcel is', status: 'backend', tables: ['orders', 'order_items'] },
 			{ path: '/auction/[slug]', title: 'Auction lot', what: 'Live bidding on a Vault piece', status: 'backend', tables: ['auctions', 'bids', 'products'] }
 		]

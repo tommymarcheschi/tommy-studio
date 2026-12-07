@@ -14,6 +14,7 @@
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import ArticleBlock from '$lib/bm/ArticleBlock.svelte';
 	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
+	import MagCover from '$lib/bm/MagCover.svelte';
 	import TopicChips from '$lib/bm/TopicChips.svelte';
 	import { authorHref } from '$lib/bm/cms';
 	import { articleHref, sectionHref } from '$lib/data/bm-articles';
@@ -107,7 +108,7 @@
 				{#each data.more.slice(1) as m}
 					<li>
 						<a href={articleHref(m.title)}>
-							<span class="thumb"><ArticlePlate a={m} /></span>
+							<span class="thumb"><MagCover a={m} /></span>
 							<span class="eyebrow">{m.cat}</span>
 							<h3><span class="u">{m.title}</span></h3>
 							<span class="meta">{m.author} · <span class="mono">{m.read}</span> min read</span>
@@ -170,11 +171,15 @@
 	.next:hover .arrow { transform: translateX(10px); }
 
 	.more { padding-bottom: clamp(48px, 6vw, 88px); }
-	.rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(16px, 2.4vw, 36px); margin-top: 24px; }
+	.rail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(28px, 3vw, 44px) clamp(16px, 2.4vw, 36px); margin-top: 28px; }
 	.rail a { display: flex; flex-direction: column; gap: 10px; height: 100%; }
-	.thumb { position: relative; display: block; aspect-ratio: 3 / 2; border-radius: 6px; overflow: hidden; background: var(--bg2); margin-bottom: 4px; }
+	.thumb { display: block; margin-bottom: 8px; }
 	.rail h3 { font: 500 clamp(19px, 1.7vw, 24px)/1.18 var(--serif); overflow-wrap: anywhere; }
+	/* on a wide screen the cover carries the headline; the heading stays for screen readers */
+	@media (min-width: 761px) { .rail h3 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
 	.meta { margin-top: auto; padding-top: 4px; font: 500 11.5px/1.3 var(--sans); color: var(--muted); }
+
+	@media (max-width: 1000px) and (min-width: 761px) { .rail { grid-template-columns: repeat(2, minmax(0, 1fr)); } .rail .thumb { max-width: 260px; } }
 
 	/* scroll reveal (the class is only added by JS, so nothing hides without it) */
 	:global(.rv) { opacity: 0; transform: translateY(26px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
@@ -190,8 +195,8 @@
 		.end .btn-ghost { margin-left: 0; flex: 1 1 100%; }
 		.rail { grid-template-columns: 1fr; gap: 0; margin-top: 0; }
 		.rail li { border-bottom: 1px solid var(--line); padding: 18px 0; }
-		.rail a { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 14px; row-gap: 6px; }
-		.thumb { grid-row: 1 / 4; aspect-ratio: 1; margin: 0; }
+		.rail a { display: grid; grid-template-columns: 84px minmax(0, 1fr); grid-template-rows: auto auto 1fr; column-gap: 14px; row-gap: 6px; }
+		.thumb { grid-row: 1 / 4; margin: 0; }
 		.rail h3 { font-size: 18px; }
 	}
 </style>

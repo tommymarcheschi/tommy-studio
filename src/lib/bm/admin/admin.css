@@ -1,0 +1,119 @@
+/* ============================================================
+   Bitcoin Magazine store admin — the console's look.
+   The BMAG console's grammar (one 4px radius, hairlines, mono
+   numbers, monochrome by default and colour only where it means
+   something) drawn in Bitcoin Magazine's own tokens (tokens.css):
+   Ink or Paper, Montserrat for the interface, JetBrains Mono for
+   every figure, EB Garamond only for the masthead and the big
+   numbers, and the Bitcoin orange kept for what needs a decision.
+   Everything is scoped to .adm.
+   ============================================================ */
+.adm {
+	--r: 4px;
+	--side: 240px;
+	--top: 56px;
+	--row-h: 36px;
+	/* status colours, derived from the theme so they work on Ink and on Paper */
+	--pos: var(--up);
+	--pos-bg: color-mix(in srgb, var(--up) 14%, transparent);
+	--neg: var(--down);
+	--neg-bg: color-mix(in srgb, var(--down) 13%, transparent);
+	--urg: var(--accent-text);
+	--urg-bg: color-mix(in srgb, var(--accent) 15%, transparent);
+	--hover: color-mix(in srgb, var(--fg) 4%, transparent);
+	--panel: var(--card);
+	/* the one chart colour: the orange, a shade deeper on Paper so a bar holds 3:1 */
+	--bar: var(--accent);
+	--shadow: 0 1px 2px rgba(0, 0, 0, .06), 0 8px 24px -12px rgba(0, 0, 0, .25);
+	font: 500 14px/1.4 var(--sans);
+	-webkit-font-smoothing: antialiased;
+}
+html[data-bm-theme='paper'] .adm { --bar: #c46a00; }
+.adm *, .adm *::before, .adm *::after { box-sizing: border-box; }
+.adm a { color: inherit; text-decoration: none; }
+.adm button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.adm input, .adm select, .adm textarea { font: inherit; color: inherit; }
+.adm .mono, .adm .num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.adm .dim { color: var(--muted); }
+.adm .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.adm :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r); }
+
+/* ---------- buttons ---------- */
+.adm .btn {
+	display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 14px;
+	border-radius: var(--r); font: 700 12.5px/1 var(--sans); letter-spacing: .01em; white-space: nowrap;
+	border: 1px solid var(--line2); background: transparent; transition: background-color .15s, border-color .15s, color .15s, transform .15s;
+}
+.adm .btn:hover { border-color: var(--fg); }
+.adm .btn:active { transform: translateY(1px); }
+.adm .btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.adm .btn.primary:hover { filter: brightness(1.06); }
+.adm .btn.ink { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.adm .btn.danger { background: var(--down); color: #fff; border-color: var(--down); }
+.adm .btn.ghost { border-color: transparent; }
+.adm .btn.ghost:hover { background: var(--hover); border-color: transparent; }
+.adm .btn.sm { height: 30px; padding: 0 11px; font-size: 12px; }
+.adm .btn.icon { width: 36px; padding: 0; }
+.adm .btn.sm.icon { width: 30px; }
+.adm .btn[disabled] { opacity: .45; pointer-events: none; }
+.adm .btn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- pills: neutral, muted, positive, negative, urgent ---------- */
+.adm .pill {
+	display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--r);
+	font: 600 11.5px/1 var(--sans); white-space: nowrap; background: var(--chip); color: var(--fg);
+}
+.adm .pill.muted { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); }
+.adm .pill.pos { background: var(--pos-bg); color: var(--pos); }
+.adm .pill.neg { background: var(--neg-bg); color: var(--neg); }
+.adm .pill.urg { background: var(--urg-bg); color: var(--urg); }
+.adm .pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.adm .badge {
+	display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 999px;
+	font: 700 10.5px/1 var(--mono); background: var(--accent); color: var(--on-accent);
+}
+.adm .badge.neg { background: var(--down); color: #fff; }
+
+/* ---------- panels ---------- */
+.adm .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.adm .panel-h {
+	display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px 12px;
+	font: 700 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+}
+.adm .panel-h .count { font: 600 11px/1 var(--mono); letter-spacing: 0; color: var(--fg2); }
+.adm .panel-h a { font: 700 11.5px/1 var(--sans); letter-spacing: .02em; text-transform: none; color: var(--accent-text); }
+
+/* ---------- form fields ---------- */
+.adm .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.adm .field > span { font: 700 11px/1.2 var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.adm .field small { font: 500 12px/1.4 var(--sans); color: var(--muted); }
+.adm .in {
+	width: 100%; height: 40px; padding: 0 12px; border-radius: var(--r); border: 1px solid var(--line2);
+	background: var(--bg); transition: border-color .15s, box-shadow .15s;
+}
+.adm textarea.in { height: auto; min-height: 96px; padding: 10px 12px; resize: vertical; line-height: 1.5; }
+.adm .in:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.adm .seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: calc(var(--r) + 2px); background: var(--chip); }
+.adm .seg button { height: 30px; padding: 0 12px; border-radius: var(--r); font: 700 12px/1 var(--sans); color: var(--fg2); }
+.adm .seg button[aria-pressed='true'] { background: var(--bg); color: var(--fg); box-shadow: 0 1px 2px rgba(0, 0, 0, .2); }
+
+/* ---------- the drawer and sheet body classes ---------- */
+.adm .dr-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 20px 16px; border-bottom: 1px solid var(--line); }
+.adm .dr-body { flex: 1; overflow: auto; padding: 4px 20px 24px; overscroll-behavior: contain; }
+.adm .dr-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); background: var(--bg2); }
+.adm .dr-sec { padding: 18px 0; border-bottom: 1px solid var(--line); }
+.adm .dr-sec:last-child { border-bottom: 0; }
+.adm .dr-sec > h3 { margin: 0 0 12px; font: 700 11px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.adm .kv { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 14px; margin: 0; font-size: 13.5px; }
+.adm .kv dt { color: var(--muted); }
+.adm .kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+/* ---------- empty / loading ---------- */
+.adm .empty { padding: 56px 16px; text-align: center; color: var(--muted); font: 500 14px/1.5 var(--sans); }
+.adm .empty b { display: block; margin-bottom: 4px; font: 500 22px/1.2 var(--serif); color: var(--fg); }
+.adm .linkish { color: var(--accent-text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* the page's first row: bucket tabs on the left, the primary action on the right */
+.adm .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin-bottom: 14px; }
+.adm .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+@media (max-width: 900px) { .adm .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

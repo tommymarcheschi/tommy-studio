@@ -6,7 +6,7 @@
 	   that list articles (an author, a topic, search results).
 	   Sits inside BmShell, whose tokens it uses.
 	   ============================================================ */
-	import ArticlePlate from './ArticlePlate.svelte';
+	import MagCover from './MagCover.svelte';
 	import { articleHref, whenLabel, type Article } from '$lib/data/bm-articles';
 	import { getLive } from './live.svelte';
 
@@ -29,7 +29,7 @@
 						{#if dek}<span class="dek">{a.dek}</span>{/if}
 						<span class="meta">By <b>{a.author}</b> · <span class="mono">{a.read}</span> min read</span>
 					</span>
-					<span class="img"><ArticlePlate {a} /></span>
+					<span class="img"><MagCover {a} lines={false} /></span>
 				</a>
 			</li>
 		{/each}
@@ -41,7 +41,7 @@
 <style>
 	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 	.al { border-top: 1px solid var(--fg); padding-bottom: clamp(48px, 6vw, 88px); animation: rise .9s var(--ease) both .5s; }
-	.al a { display: grid; grid-template-columns: 92px minmax(0, 1fr) 132px; gap: clamp(14px, 2.4vw, 32px); align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
+	.al a { display: grid; grid-template-columns: 92px minmax(0, 1fr) 112px; gap: clamp(14px, 2.4vw, 32px); align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
 	.when { align-self: start; padding-top: 3px; font: 500 11.5px/1.2 var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 	.text { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 	.kick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font: 700 10.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; }
@@ -52,11 +52,11 @@
 	.meta { font: 500 12px/1.3 var(--sans); color: var(--muted); }
 	.meta b { color: var(--fg); font-weight: 700; }
 	.meta .mono { font-size: .95em; }
-	.img { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 6px; overflow: hidden; background: var(--bg2); }
+	.img { display: block; padding: 4px 0 6px; }
 	.none { padding-top: 40px; padding-bottom: 96px; border-top: 1px solid var(--fg); font: 400 22px/1.3 var(--serif); color: var(--fg2); }
 	@media (max-width: 760px) {
-		.al a { grid-template-columns: minmax(0, 1fr) 84px; gap: 14px; align-items: start; padding: 18px 0; }
+		.al a { grid-template-columns: minmax(0, 1fr) 78px; gap: 14px; align-items: start; padding: 18px 0; }
 		.when { grid-column: 1 / -1; padding: 0; margin-bottom: -6px; }
-		.img { aspect-ratio: 1; }
+		
 	}
 </style>
