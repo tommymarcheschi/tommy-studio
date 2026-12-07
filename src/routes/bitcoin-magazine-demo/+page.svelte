@@ -30,7 +30,8 @@
 		HALVING_FROM, HALVING_TO, agoLabel, blocksAhead, clockLabel, countdown, isoDate, longDate, monthYear, pct, shortDate
 	} from '$lib/bm/snapshot';
 	import { goto } from '$app/navigation';
-	import { articleHref, sectionHref, BMTV_PATH } from '$lib/data/bm-articles';
+	import { articleHref, sectionHref, BMTV_PATH, findArticle, slugify } from '$lib/data/bm-articles';
+	import MagCover from '$lib/bm/MagCover.svelte';
 	import { SUBSCRIBE_HREF, STORE_PATH } from '$lib/data/bm-store';
 
 	let reduced = false;
@@ -41,6 +42,8 @@
 	// place that prints one reads the same value.
 	const live = getLive();
 	const at = live.snap.now;
+	// each section front leads with its top story as a printed cover
+	const frontCovers = fronts.map((f) => findArticle(slugify(f.stories[0].title), live.snap));
 	const price = $derived(live.price);
 	const dir = $derived(live.dir);
 	const tip = $derived(live.tip);
@@ -566,7 +569,7 @@
 
 		<!-- ================= SECTION FRONTS ================= -->
 		<section class="fronts wrap" aria-label="Sections" data-reveal>
-			{#each fronts as f}
+			{#each fronts as f, fi}
 				<div class="fr">
 					<div class="fr-h">
 						<h2>{f.name}</h2>
@@ -575,7 +578,10 @@
 					<ul>
 						{#each f.stories as s, i}
 							<li class:first={i === 0}>
-								<a href={articleHref(s.title)}><span class="u">{s.title}</span><span class="meta">{ago(s.ago)}</span></a>
+								<a href={articleHref(s.title)} class:has-cover={i === 0 && !!frontCovers[fi]}>
+									{#if i === 0 && frontCovers[fi]}<span class="fr-cover"><MagCover a={frontCovers[fi]} /></span>{/if}
+									<span class="u">{s.title}</span><span class="meta">{ago(s.ago)}</span>
+								</a>
 							</li>
 						{/each}
 					</ul>
@@ -971,6 +977,9 @@
 	.fr ul { flex: 1; }
 	.fr li a { display: flex; flex-direction: column; gap: 6px; padding: 14px 0; border-bottom: 1px solid var(--line); font: 500 17px/1.25 var(--serif); }
 	.fr li.first a { font-size: 21px; }
+	.fr-cover { display: block; width: 100%; max-width: 300px; margin: 6px 0 14px; }
+	/* the cover carries the headline; the text stays for screen readers */
+	.fr a.has-cover .u { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 	.fr .more { margin-top: 16px; }
 
 	/* ============================================================
@@ -1139,6 +1148,9 @@
 		.voice, .voice:first-child { padding: 26px 0; border-left: none; border-bottom: 1px solid var(--line); }
 		.fronts { grid-template-columns: 1fr; }
 		.fr, .fr:nth-child(3) { padding: 0; border-left: none; }
+		.fr li.first a { display: grid; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto 1fr; column-gap: 16px; row-gap: 8px; align-items: start; }
+		.fr-cover { grid-row: 1 / 3; margin: 0; }
+		.fr a.has-cover .u { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
 		.ev-row { grid-template-columns: 1fr; gap: 24px; }
 		.ev-count { gap: 14px; }
 		.ev-count b { font-size: 30px; }
