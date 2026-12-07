@@ -6,16 +6,18 @@
 	let {
 		label,
 		accent = false,
-		trend = null,
+		trend = undefined,
 		href,
 		children
-	}: { label: string; accent?: boolean; trend?: number | null; href?: string; children: Snippet } = $props();
+	}: { label: string; accent?: boolean; trend?: number | null | undefined; href?: string; children: Snippet } = $props();
 </script>
 
 <div class="st panel" class:accent>
 	{#if href}<a class="l go" {href}>{label} <span aria-hidden="true">→</span></a>{:else}<span class="l">{label}</span>{/if}
 	<span class="v mono">{@render children()}</span>
-	{#if trend != null && isFinite(trend)}
+	{#if trend === undefined}
+		<!-- a figure with no comparison: no trend line at all -->
+	{:else if trend != null && isFinite(trend)}
 		<span class="t mono" class:up={trend >= 0} class:dn={trend < 0}>{trend >= 0 ? '▲' : '▼'} {Math.abs(trend).toFixed(0)}% <span class="dim">vs prior</span></span>
 	{:else}
 		<span class="t dim">—</span>

@@ -88,7 +88,7 @@
 {#snippet date(o: Order)}<span class="dim">{ago(o.ago, live.snap.now)}</span>{/snippet}
 
 <div class="kpis">
-	<Stat label="Orders">{paid.length}</Stat>
+	<Stat label="Paid orders">{paid.length}</Stat>
 	<Stat label="Revenue" accent><Money n={revenue} whole /></Stat>
 	<Stat label="Average order">{#if paid.length}<Money n={revenue / paid.length} />{:else}—{/if}</Stat>
 	<Stat label="Refunded"><Money n={refunds} whole /></Stat>

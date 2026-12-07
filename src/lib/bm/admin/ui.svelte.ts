@@ -1,7 +1,7 @@
 /* ============================================================
    Bitcoin Magazine store admin — toasts and the confirm step.
    Toasts are short and in the past tense ("Label made",
-   "Refunded BM-10471"). Every irreversible one-tap action goes
+   "Refunded BM-11471"). Every irreversible one-tap action goes
    through confirm(), which resolves true or false.
    ============================================================ */
 

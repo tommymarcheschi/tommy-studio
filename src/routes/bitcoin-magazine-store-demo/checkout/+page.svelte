@@ -103,7 +103,7 @@
 					{#if rail !== 'card'}<div class="sats"><dt>In bitcoin, now</dt><dd class="mono">{sats.toLocaleString('en-US')} sats</dd></div>{/if}
 				</dl>
 				<button class="btn-sub big wide" type="button" aria-disabled="true">Place order</button>
-				<p class="note">Concept demo: this is where it stops. Payment is connected with the backend, and nothing above is sent or saved.</p>
+				<p class="note">Concept demo: this is where it stops. Payment arrives with the backend; nothing above is sent or saved.</p>
 				<a class="back" href={STORE_PATH}><span aria-hidden="true">←</span> Keep shopping</a>
 			</aside>
 		</div>
