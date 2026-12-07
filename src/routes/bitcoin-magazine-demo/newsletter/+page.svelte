@@ -34,16 +34,16 @@
 />
 
 <BmShell kind="magazine" note="The sign-up is a mock. No email is collected or sent.">
-	<PageTitle eyebrow="Newsletter · Daily" title="The Bitcoin Brief" small>
+	<PageTitle title="The Bitcoin Brief" small>
 		{#snippet sub()}The day in Bitcoin, <em>before the open.</em>{/snippet}
 		{#snippet count()}Weekdays · 7 AM ET{/snippet}
 	</PageTitle>
 
 	<section class="nl wrap">
 		<div class="copy">
-			<p class="lede">Markets, policy and the one story that matters, written by the newsroom and in your inbox before the U.S. open. Five minutes, no filler.</p>
+			<p class="lede">Markets, policy and the one story that matters, written by the newsroom and in your inbox before the U.S. open.</p>
 			{#if subscribed}
-				<p class="done" role="status">You’re in. Check {email} to confirm. ✦</p>
+				<p class="done" role="status">You’re in. Check {email} to confirm.</p>
 			{:else}
 				<form onsubmit={subscribe}>
 					<label class="sr" for="nl-e">Email address</label>
@@ -51,7 +51,6 @@
 					<button class="btn-sub big" type="submit">Subscribe free</button>
 				</form>
 			{/if}
-			<p class="fine mono">Free · Unsubscribe anytime</p>
 			<ol class="what">
 				<li><b>The number</b><span>Price, fees and the block height as the day starts.</span></li>
 				<li><b>The story</b><span>The one thing that moved overnight, and why it matters.</span></li>
@@ -86,7 +85,6 @@
 	input::placeholder { color: var(--muted); }
 	input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 999px; }
 	.done { font: 500 clamp(20px, 2vw, 26px)/1.3 var(--serif); color: var(--accent-text); overflow-wrap: anywhere; }
-	.fine { font-size: 11.5px; color: var(--muted); }
 	.what { margin-top: 14px; border-top: 1px solid var(--line); counter-reset: w; }
 	.what li { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 16px 0; border-bottom: 1px solid var(--line); }
 	.what b { font: 500 22px/1.1 var(--serif); }

@@ -23,7 +23,7 @@
 {:else if b.kind === 'chart'}
 	<figure class="box chart">
 		<PriceChart />
-		<figcaption>Bitcoin against the dollar. Switch the range or drag across the line to read a price. Demo data.</figcaption>
+		<figcaption>Bitcoin against the dollar. Demo data.</figcaption>
 	</figure>
 {:else if b.kind === 'stats'}
 	<aside class="box" aria-label={b.title}>

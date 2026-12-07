@@ -33,16 +33,15 @@
 
 <BmShell kind="magazine" on="BMTV" note="A still stands in for the stream. Nothing here plays.">
 	<header class="thead wrap">
-		<p class="eyebrow">Bitcoin Magazine TV</p>
 		<h1>BMTV</h1>
-		<p class="sub"><span>Live, Bitcoin-native coverage. <em>Every weekday.</em></span><span class="count">{longDate(at)}</span></p>
+		<p class="sub"><span>Bitcoin Magazine TV, <em>live every weekday.</em></span><span class="count">{longDate(at)}</span></p>
 	</header>
 
 	<section class="now wrap" aria-label="On air now">
 		<div class="player">
 			<img src="/b27/b25-ross.webp" alt="" width="750" height="938" fetchpriority="high" />
 			<span class="scrim"></span>
-			<span class="p-top"><span class="onair"><i></i>On air</span><span class="mono">12.4K watching</span></span>
+			<span class="p-top"><span class="onair"><i></i>On air</span></span>
 			<span class="p-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
 			<span class="p-bot">
 				<span class="p-title">{onAir.title}</span>
@@ -61,7 +60,7 @@
 					</li>
 				{/each}
 			</ol>
-			<p class="note">All times Eastern. Streamed on X, YouTube and Rumble, and syndicated everywhere.</p>
+			<p class="note">All times Eastern. Streamed on X, YouTube and Rumble.</p>
 		</div>
 	</section>
 
@@ -93,7 +92,6 @@
 	.mono { font-family: var(--mono); }
 
 	.thead { padding-top: clamp(32px, 5vw, 64px); }
-	.thead .eyebrow { animation: rise .7s var(--ease) both .15s; }
 	h1 { font: 500 clamp(56px, 10vw, 140px)/.92 var(--serif); letter-spacing: -0.04em; margin-top: 12px; animation: rise .9s var(--ease) both .25s; }
 	.sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-top: 18px; font: 400 clamp(19px, 1.8vw, 24px)/1.35 var(--serif); color: var(--fg2); animation: rise .8s var(--ease) both .4s; }
 	.count { font: 500 12.5px/1 var(--sans); color: var(--muted); white-space: nowrap; }

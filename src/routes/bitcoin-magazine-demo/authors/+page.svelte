@@ -16,7 +16,7 @@
 <BmHead title="Authors — Bitcoin Magazine" description="The people and desks behind Bitcoin Magazine, and everything each of them has filed." />
 
 <BmShell kind="magazine" note="Sample bylines for a redesign proposal. Not real reporting.">
-	<PageTitle eyebrow="The masthead" title="Authors">
+	<PageTitle title="Authors">
 		{#snippet sub()}The people and desks who file the paper.{/snippet}
 		{#snippet count()}<span class="mono">{data.authors.length}</span> bylines{/snippet}
 	</PageTitle>

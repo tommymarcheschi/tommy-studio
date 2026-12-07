@@ -18,7 +18,7 @@
 <BmHead title="{data.q ? `“${data.q}”` : 'Search'} — Bitcoin Magazine" description="Search every article in Bitcoin Magazine." />
 
 <BmShell kind="magazine" note="Sample articles for a redesign proposal. Not real reporting.">
-	<PageTitle eyebrow="Search" title={data.q ? `“${data.q}”` : 'Search the paper'} small>
+	<PageTitle eyebrow={data.q ? 'Search' : undefined} title={data.q ? `“${data.q}”` : 'Search'} small>
 		{#snippet sub()}
 			{#if !data.q}Headlines, sections and bylines.{:else if n}Matching headlines, standfirsts, sections and bylines.{:else}Nothing matches that. Try fewer words, or a topic below.{/if}
 		{/snippet}
