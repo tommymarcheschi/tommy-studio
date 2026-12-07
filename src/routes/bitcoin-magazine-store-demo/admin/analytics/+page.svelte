@@ -73,7 +73,7 @@
 	<Stat label="Revenue" accent trend={trend(rev(cur), rev(prev))}><Money n={rev(cur)} whole /></Stat>
 	<Stat label="Orders" trend={trend(cur.length, prev.length)}>{cur.length}</Stat>
 	<Stat label="Average order" trend={trend(rev(cur) / (cur.length || 1), rev(prev) / (prev.length || 1))}>{#if cur.length}<Money n={rev(cur) / cur.length} />{:else}—{/if}</Stat>
-	<Stat label="Paid in bitcoin" trend={null}>{btcShare(cur) == null ? '—' : `${btcShare(cur)!.toFixed(0)}%`}</Stat>
+	<Stat label="Paid in bitcoin">{btcShare(cur) == null ? '—' : `${btcShare(cur)!.toFixed(0)}%`}</Stat>
 </div>
 
 <section class="panel chart" aria-labelledby="ch-h">

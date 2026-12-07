@@ -222,9 +222,11 @@ function seed() {
 	const weighted = sellable.flatMap((p) => Array(Math.max(1, Math.round(p.sold30 / 20))).fill(p) as AdminProduct[]);
 	const orders: Order[] = [];
 	let ago = 6;
-	for (let i = 0; i < 180; i++) {
+	// six months of orders, so every range on Analytics (up to 90 days) has a
+	// full period before it to compare against
+	for (let i = 0; ago < 182 * MIN_DAY; i++) {
 		ago += Math.floor(4 + r() * r() * (i < 24 ? 260 : 1100)); // a busy last day, then the weeks before
-		const who = customers[Math.floor(r() * 120)];
+		const who = customers[Math.floor(r() * 300)];
 		const n = r() < 0.7 ? 1 : r() < 0.7 ? 2 : 3;
 		const lines: OrderLine[] = [];
 		for (let k = 0; k < n; k++) {
@@ -249,7 +251,7 @@ function seed() {
 		if (i === 2) status = 'awaiting';
 		if (i === 17) status = 'pickup';
 		if (i === 61) status = 'cancelled';
-		const no = `BM-${10_480 - i}`;
+		const no = `BM-${11_480 - i}`;
 		const o: Order = {
 			id: no.toLowerCase(), no, customer: who.id, lines, subtotal, shipping, discount, code,
 			total: Math.round((subtotal + shipping - discount) * 100) / 100, rail, status, ago, events: []
