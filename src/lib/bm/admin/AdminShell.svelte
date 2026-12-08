@@ -115,10 +115,10 @@
 
 <div class="bm adm">
 	<nav class="side" class:open={navOpen} aria-label="Admin" inert={narrow && !navOpen}>
-		<a class="brand" href="{ADMIN_PATH}/home" aria-label="Store admin home">
+		<a class="brand" href="{ADMIN_PATH}/home" aria-label="Admin home">
 			<span class="logo"><BmLogo label="Bitcoin Magazine" /></span>
 			<span class="sep" aria-hidden="true"></span>
-			<span class="what">Store<br />admin</span>
+			<span class="what">The<br />admin</span>
 		</a>
 		<ul class="nav">
 			{#each navRows() as row}

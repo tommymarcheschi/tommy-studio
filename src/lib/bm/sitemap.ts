@@ -12,6 +12,7 @@
    ============================================================ */
 import { MAG_PATH, BMTV_PATH, ARTICLE_PATH } from '$lib/data/bm-articles';
 import { STORE_PATH, SUBSCRIBE_HREF } from '$lib/data/bm-store';
+import { EPISODE_LIST, episodeHref } from './cms';
 
 export type PageStatus =
 	/** has a page in this demo */
@@ -57,15 +58,16 @@ export const SITEMAP: SiteGroup[] = [
 			{ path: '/topics', title: 'All topics', what: 'The subjects the paper keeps returning to', status: 'built', href: m('/topics'), tables: ['topics'] },
 			{ path: '/search?q=', title: 'Search', what: 'Results for a query, linkable and server-rendered (the ⌘K palette is the fast way in)', status: 'built', href: m('/search?q=quantum'), tables: ['articles.search'] },
 			{ path: '/feed.xml', title: 'RSS feed', what: 'The newest thirty articles, for readers and aggregators', status: 'built', href: m('/feed.xml'), tables: ['articles'] },
-			{ path: '/sitemap.xml', title: 'XML site map', what: 'Every page for search engines, with Google News markup on the last two days of stories', status: 'built', href: m('/sitemap.xml'), tables: ['articles', 'authors', 'topics', 'episodes', 'products'] }
+			{ path: '/sitemap.xml', title: 'XML site map', what: 'Every page for search engines, with Google News markup on the last two days of stories', status: 'built', href: m('/sitemap.xml'), tables: ['articles', 'authors', 'topics', 'episodes', 'products'] },
+			{ path: '/advertise', title: 'Advertise', what: 'Every placement on the site, BMTV and the Brief, the house rules, and the ad map (?admap on any page) that outlines them', status: 'built', href: m('/advertise'), tables: ['placements'] }
 		]
 	},
 	{
 		name: 'Watch & listen',
 		base: MAG_PATH,
 		pages: [
-			{ path: '/bmtv', title: 'BMTV', what: 'What is on air, today’s schedule, recent episodes', status: 'built', href: BMTV_PATH, tables: ['shows', 'episodes'] },
-			{ path: '/bmtv/[slug]', title: 'Episode', what: 'One episode, and what to watch next', status: 'built', href: m('/bmtv/the-treasury-company-trade-after-the-index-scare'), tables: ['episodes', 'shows'] },
+			{ path: '/bmtv', title: 'BMTV', what: 'One show, live weekdays at 9:30 AM ET: the player (live, or the latest episode), this week, the clips and recent episodes', status: 'built', href: BMTV_PATH, tables: ['shows', 'episodes'] },
+			{ path: '/bmtv/[slug]', title: 'Episode', what: 'One episode, and what to watch next', status: 'built', href: episodeHref(EPISODE_LIST[1]), tables: ['episodes', 'shows'] },
 			{ path: 'Podcast', title: 'Bitcoin Magazine Podcast', what: 'Stays on Spotify and Apple Podcasts', status: 'external', href: 'https://open.spotify.com/show/1IxBiqXrUwWUgwiQwKWwxk', tables: [] }
 		]
 	},

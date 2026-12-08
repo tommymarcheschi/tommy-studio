@@ -108,7 +108,7 @@
 				{ t: 'Front page', href: '#top' },
 				{ t: 'Authors', href: `${MAG_PATH}/authors` },
 				{ t: 'Site map', href: `${MAG_PATH}/sitemap` },
-				{ t: 'Advertise', href: 'https://b.tc/advertise' },
+				{ t: 'Advertise', href: `${MAG_PATH}/advertise` },
 				{ t: 'Jobs', href: 'https://jobs.b.tc/' }
 			]
 		}

@@ -181,7 +181,7 @@ create table shows (
 	slug     text primary key,
 	title    text not null,
 	note     text not null default '',
-	airs     text not null default '',   -- "9:30 AM", "Thu"
+	airs     text not null default '',   -- "9:30 AM": BMTV is one show, live weekdays at 9:30 AM ET
 	position int  not null default 0
 );
 
@@ -189,13 +189,14 @@ create table episodes (
 	id           uuid primary key default gen_random_uuid(),
 	slug         text not null unique,
 	show_slug    text not null references shows (slug) on update cascade,
+	kind         text not null default 'episode' check (kind in ('episode', 'clip')),   -- a full show, or a clip cut from one
 	title        text not null,
 	minutes      smallint not null,
 	video_url    text,
 	status       content_status not null default 'draft',
 	published_at timestamptz
 );
-create index episodes_feed_idx on episodes (published_at desc) where status = 'published';
+create index episodes_feed_idx on episodes (kind, published_at desc) where status = 'published';
 
 -- ---------- the store ----------
 

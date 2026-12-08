@@ -23,6 +23,8 @@
 	import '$lib/bm/tokens.css';
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
+	import Placement from '$lib/bm/Placement.svelte';
+	import SampleLogo from '$lib/bm/SampleLogo.svelte';
 	import { chapters, headerFields, glossary } from '$lib/bm/anatomy';
 	import { articleHref } from '$lib/data/bm-articles';
 
@@ -150,6 +152,12 @@
 				<div class="hero-cta">
 					<a class="btn-sub" href="#blocks">Start with a block <span aria-hidden="true">↓</span></a>
 					<a class="btn-ghost" href="/bitcoin-magazine-demo#chain">See The Chain live →</a>
+				</div>
+				<!-- one brand for the whole explainer (ads.ts: anatomy-sponsor); a stand-in mark until it is sold -->
+				<div class="brought">
+					<Placement id="anatomy-sponsor" inline>
+						<span class="brought-in"><span class="brought-k">Brought to you by</span><SampleLogo p={{ name: 'Your logo here', glyph: 'ring', type: 'sans' }} /></span>
+					</Placement>
 				</div>
 			</div>
 
@@ -330,6 +338,9 @@
 	h1 { font: 500 clamp(54px, 7.4vw, 112px)/0.92 var(--serif); letter-spacing: -0.035em; margin: 18px 0 22px; animation: rise .9s var(--ease) both .25s; }
 	.dek { font: 400 21px/1.45 var(--serif); color: var(--fg2); max-width: 40ch; animation: rise .8s var(--ease) both .45s; }
 	.hero-cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 30px; animation: rise .8s var(--ease) both .6s; }
+	.brought { margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); animation: rise .8s var(--ease) both .75s; }
+	.brought-in { display: inline-flex; align-items: center; gap: 14px; color: var(--fg2); }
+	.brought-k { font: 700 9.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
 
 	.spec { background: var(--card); border: 1px solid var(--line2); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 50px 110px -60px rgba(247,147,26,.35); animation: rise 1s var(--ease) both .35s; }
 	.spec-bar { display: flex; justify-content: space-between; gap: 12px; font: 500 10.5px/1 var(--mono); color: var(--muted); padding: 2px 2px 6px; }

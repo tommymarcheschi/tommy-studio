@@ -11,7 +11,7 @@ import { articles, SECTIONS, slugify } from '$lib/data/bm-articles';
 import { allProducts, demo, amount, describe } from '$lib/data/bm-store';
 import { lead, topStories, mostRead } from './data';
 import { chapters } from './anatomy';
-import { listAuthors, listTopics, topicsOf, listShows, listEpisodes, listIssues, listTerms } from './cms';
+import { listAuthors, listTopics, topicsOf, listShows, listEpisodes, listClips, listIssues, listTerms } from './cms';
 
 const q = (s: string | undefined | null) => (s == null ? 'null' : `'${s.replace(/'/g, "''")}'`);
 const j = (v: unknown) => `${q(JSON.stringify(v))}::jsonb`;
@@ -86,11 +86,16 @@ export async function seedSql(now: number, tip: number): Promise<string> {
 	const shows = await listShows();
 	out.push(insert('shows', ['slug', 'title', 'note', 'airs', 'position'], shows.map((s, i) => [q(s.slug), q(s.title), q(s.note), q(s.time), String(i)])));
 	const episodes = await listEpisodes();
+	const clips = await listClips();
+	const yt = (id: string) => q(`https://www.youtube.com/watch?v=${id}`);
 	out.push(
 		insert(
 			'episodes',
-			['slug', 'show_slug', 'title', 'minutes', 'status', 'published_at'],
-			episodes.map((e) => [q(e.slug), q(slugify(e.show)), q(e.title), String(e.mins), `'published'`, ts(now - e.ago * 60_000)])
+			['slug', 'show_slug', 'kind', 'title', 'minutes', 'video_url', 'status', 'published_at'],
+			[
+				...episodes.map((e) => [q(e.slug), q(slugify(e.show)), q('episode'), q(e.title), String(e.mins), yt(e.video), `'published'`, ts(e.at)]),
+				...clips.map((c) => [q(c.slug), q('bmtv'), q('clip'), q(c.title), '1', yt(c.video), `'published'`, ts(c.at)])
+			]
 		)
 	);
 
@@ -140,7 +145,7 @@ export async function seedCounts() {
 		learn_chapters: chapters.length,
 		glossary_terms: (await listTerms()).length,
 		shows: (await listShows()).length,
-		episodes: (await listEpisodes()).length,
+		episodes: (await listEpisodes()).length + (await listClips()).length,
 		products: allProducts.length,
 		issues: (await listIssues()).length
 	};
