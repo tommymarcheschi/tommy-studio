@@ -21,12 +21,15 @@
 	let {
 		theme = 'ink',
 		home = '',
+		admin = '',
 		onsearch,
 		ontheme
 	}: {
 		theme?: Theme;
 		/** path of the homepage when the footer sits on another page, so its anchors (#print, #chain …) lead back to it */
 		home?: string;
+		/** store pages: the demo's store admin, linked from the colophon */
+		admin?: string;
 		onsearch?: () => void;
 		ontheme?: (e: MouseEvent) => void;
 	} = $props();
@@ -460,7 +463,7 @@
 			<ul class="lg">
 				{#each legal as l}<li><a href={l.href} {...attrs(l.href)}>{l.t}</a></li>{/each}
 			</ul>
-			<p class="colo">Block {tip.toLocaleString('en-US')} <span>·</span> Concept redesign, demo data</p>
+			<p class="colo">Block {tip.toLocaleString('en-US')} <span>·</span> Concept redesign, demo data{#if admin} <span>·</span> <a class="adm" href={admin}>Store admin →</a>{/if}</p>
 			<a class="totop" href="#top">Back to top <span aria-hidden="true">↑</span></a>
 		</div>
 	</div>
@@ -575,6 +578,8 @@
 	.lg a:hover, .totop:hover { color: var(--fg); }
 	.colo { grid-area: colo; font: 500 11px/1.5 var(--mono); }
 	.colo span { opacity: .5; margin: 0 4px; }
+	.adm { color: var(--fg2); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; transition: color .2s, text-decoration-color .2s; }
+	.adm:hover { color: var(--fg); text-decoration-color: currentColor; }
 	.totop { grid-area: totop; justify-self: end; gap: 6px; font: 700 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg); }
 	.totop span { transition: transform .3s var(--ease); }
 	.totop:hover span { transform: translateY(-3px); }
