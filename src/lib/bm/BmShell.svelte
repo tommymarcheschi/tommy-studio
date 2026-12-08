@@ -1,9 +1,12 @@
 <script lang="ts">
 	/* ============================================================
 	   Bitcoin Magazine — the frame around a deeper page.
-	   Article pages and product pages sit one level below the
-	   homepage and the store. They share this frame: the concept-demo
-	   banner, utility strip, masthead, section nav and footer, plus
+	   Every page below the homepage, the store's included, shares this
+	   frame: the concept-demo banner, utility strip, masthead, the one
+	   section nav (Shop is a section like the others) and footer. Store
+	   pages add a store bar under it (categories, search, the bag) that
+	   stays at the top as you scroll, so you always know you're in the
+	   shop. Plus
 	   the theme tokens (Ink default, Paper optional) and the handful
 	   of shared classes (.wrap, .eyebrow, .btn-sub, .btn-ghost, .u,
 	   .plate) the pages inside it use.
@@ -19,6 +22,7 @@
 	import BmFooter from './BmFooter.svelte';
 	import SearchPalette from './SearchPalette.svelte';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { navSections, type Story } from './data';
 	import { getLive } from './live.svelte';
 	import { demo, STORE_PATH, SUBSCRIBE_HREF } from '$lib/data/bm-store';
@@ -28,33 +32,36 @@
 		kind,
 		note,
 		on = '',
-		actions,
+		bag,
+		compact = true,
 		children
 	}: {
 		kind: 'magazine' | 'store';
 		/** what the concept-demo banner says about this page */
 		note: string;
-		/** the nav entry this page belongs to, e.g. the article's section or the product's category */
+		/** the nav entry this page belongs to: the article's section, or on a store page its category */
 		on?: string;
-		/** extra controls at the right of the utility strip (the store's bag button) */
-		actions?: Snippet;
+		/** the store's bag button, at the right of the store bar */
+		bag?: Snippet;
+		/** the compact bar once the masthead scrolls away; off for a page with a sticky nav of its own (Bitcoin's anatomy's chapters) */
+		compact?: boolean;
 		children: Snippet;
 	} = $props();
 
 	const MAG = '/bitcoin-magazine-demo';
-	const home = $derived(kind === 'store' ? STORE_PATH : MAG);
 	const tip = $derived(getLive().tip);
 
-	const storeCats = [...new Set(demo.catalog.map((p) => p.cat))];
+	// one nav for the whole site; on a store page "Shop" is the section you're in
+	const nav = navSections.map((s) => ({ label: s, key: s, href: sectionHref(s) }));
+	const navOn = $derived(kind === 'store' ? 'Shop' : on);
+
+	// the store bar: its shelves, from the records, so a new category shows up without a code change
 	const storeLabel: Record<string, string> = { Prints: 'Prints & Art' };
-	const nav = $derived(
-		kind === 'store'
-			? [
-					...storeCats.map((c) => ({ label: storeLabel[c] ?? c, key: c, href: `${STORE_PATH}?cat=${encodeURIComponent(c)}` })),
-					{ label: 'The Vault', key: 'Vault', href: `${STORE_PATH}#collect` }
-				]
-			: navSections.map((s) => ({ label: s, key: s, href: sectionHref(s) }))
-	);
+	const shelves = [
+		{ label: 'All products', key: 'All', href: `${STORE_PATH}?cat=All` },
+		...[...new Set(demo.catalog.map((p) => p.cat))].map((c) => ({ label: storeLabel[c] ?? c, key: c, href: `${STORE_PATH}?cat=${encodeURIComponent(c)}` })),
+		{ label: 'The Vault', key: 'Vault', href: `${STORE_PATH}#collect` }
+	];
 
 	// ---------- search (magazine side): ⌘K or "/" ----------
 	let searchOpen = $state(false);
@@ -138,37 +145,40 @@
 	{#if kind === 'magazine'}<SearchPalette bind:open={searchOpen} onpick={pick} />{/if}
 	{#if reading}<div class="read" aria-hidden="true"><i></i></div>{/if}
 
-	<!-- ================= COMPACT BAR (after the masthead leaves) ================= -->
-	<div class="bar" class:show={barShow} aria-hidden={!barShow} inert={!barShow}>
-		<div class="bar-in">
-			<a class="bar-logo" href={home} aria-label={kind === 'store' ? 'Bitcoin Magazine Store — all products' : 'Bitcoin Magazine — front page'}>
-				<BmLogo label="" />{#if kind === 'store'}<span class="bar-tag">Store</span>{/if}
-			</a>
-			<nav class="bar-nav" aria-label="{kind === 'store' ? 'Store categories' : 'Sections'} (compact)">
-				{#each nav as n}<a href={n.href} class:on={on === n.key}>{n.label}</a>{/each}
-			</nav>
-			<div class="bar-r">
-				{#if kind === 'magazine'}
+	<!-- ================= COMPACT BAR (after the masthead leaves; store pages keep the store bar instead) ================= -->
+	{#if kind === 'magazine' && compact}
+		<div class="bar" class:show={barShow} aria-hidden={!barShow} inert={!barShow}>
+			<div class="bar-in">
+				<a class="bar-logo" href={MAG} aria-label="Bitcoin Magazine — front page"><BmLogo label="" /></a>
+				<nav class="bar-nav" aria-label="Sections (compact)">
+					{#each nav as n}<a href={n.href} class:on={navOn === n.key} class:shop={n.key === 'Shop'}>{n.label}</a>{/each}
+				</nav>
+				<div class="bar-r">
 					<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label="Search (⌘K)">{@render searchIcon()}</button>
 					<a class="btn-sub" href={SUBSCRIBE_HREF}>Subscribe</a>
-				{/if}
-				{@render actions?.()}
+				</div>
 			</div>
 		</div>
-	</div>
+	{/if}
 
 	<p class="demo"><b>Concept demo</b><span>{note}</span></p>
 
 	<!-- ================= UTILITY STRIP ================= -->
 	<div class="util" id="top">
 		<div class="util-l">
-			<a class="back" href={home}>
+			<a class="back" href={MAG}>
 				<span aria-hidden="true">←</span>
-				<span>{kind === 'store' ? 'All products' : 'Front page'}</span>
+				<span>Front page</span>
 			</a>
 			<span class="sep hide-s"></span>
 			<span class="hide-s">Block <b>{tip.toLocaleString('en-US')}</b></span>
 		</div>
+		{#if kind === 'store'}
+			<div class="util-tape hide-s" aria-label="Store information">
+				<span><i>Shipping</i> Free &amp; tracked over $100</span>
+				<span><i>Pay in</i> ₿ · ⚡ · Card</span>
+			</div>
+		{/if}
 		<div class="util-r">
 			{#if kind === 'magazine'}
 				<button class="search-pill" onclick={() => (searchOpen = true)} aria-label="Search (⌘K)">
@@ -179,30 +189,49 @@
 				<span class="tg" aria-hidden="true"><i></i></span>
 				<span class="hide-s">{theme === 'ink' ? 'Ink' : 'Paper'}</span>
 			</button>
-			{#if kind === 'magazine'}
-				<a class="util-link" href={STORE_PATH}>Store <span aria-hidden="true">→</span></a>
-			{:else}
-				<a class="util-link hide-s" href={MAG}>Magazine <span aria-hidden="true">→</span></a>
-			{/if}
-			{@render actions?.()}
 		</div>
 	</div>
 
 	<!-- ================= MASTHEAD ================= -->
 	<header class="mast">
-		<a class="mast-logo" href={home} aria-label={kind === 'store' ? 'Bitcoin Magazine Store — all products' : 'Bitcoin Magazine — front page'}>
+		<a class="mast-logo" href={MAG} aria-label="Bitcoin Magazine — front page">
 			<BmLogo label="" />
-			{#if kind === 'store'}<span class="mast-tag" aria-hidden="true"><i></i>The Store<i></i></span>{/if}
 		</a>
 	</header>
 
-	<nav class="secnav" aria-label={kind === 'store' ? 'Store categories' : 'Sections'} bind:this={navEl}>
+	<nav class="secnav" aria-label="Sections" bind:this={navEl}>
 		<div class="secnav-in">
 			{#each nav as n}
-				<a href={n.href} class:on={on === n.key} aria-current={on === n.key ? 'true' : undefined}>{n.label}</a>
+				<a href={n.href} class:on={navOn === n.key} class:shop={n.key === 'Shop'} aria-current={navOn === n.key ? 'true' : undefined}>{n.label}</a>
 			{/each}
 		</div>
 	</nav>
+
+	<!-- ================= STORE BAR (store pages): where you are, the shelves, search, the bag ================= -->
+	{#if kind === 'store'}
+		<div class="sbar" class:stuck={barShow}>
+			<div class="sbar-in">
+				<a class="sbar-home" href={STORE_PATH} aria-label="The Bitcoin Magazine shop: all products">
+					<span class="sbar-logo" aria-hidden="true"><BmLogo label="" /></span>
+					<svg class="sbar-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8h13l-1 12h-11z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></svg>
+					<span>Shop</span>
+				</a>
+				<nav class="sbar-nav" aria-label="Store categories">
+					{#each shelves as c}
+						<a href={c.href} data-sveltekit-noscroll class:on={on === c.key} aria-current={on === c.key ? 'true' : undefined}>{c.label}</a>
+					{/each}
+				</nav>
+				<div class="sbar-r">
+					<form class="sbar-search" action={STORE_PATH} method="get" role="search" data-sveltekit-noscroll>
+						<label for="store-q">{@render searchIcon()}<span class="sr">Search the store</span></label>
+						<input id="store-q" name="q" type="search" placeholder="Search the store" autocomplete="off" value={page.url.searchParams.get('q') ?? ''} />
+					</form>
+					<a class="sbar-help hide-s" href="{STORE_PATH}/help">Help</a>
+					{@render bag?.()}
+				</div>
+			</div>
+		</div>
+	{/if}
 
 	<main id="main">
 		{@render children()}
@@ -258,7 +287,6 @@
 	.bar-in { max-width: var(--max); margin: 0 auto; padding: 8px var(--gut); display: flex; align-items: center; gap: 28px; }
 	.bar-logo { display: flex; align-items: center; gap: 12px; flex-shrink: 0; min-height: 40px; }
 	.bar-logo :global(svg) { height: 26px; width: auto; color: var(--fg); }
-	.bar-tag { font: 700 10px/18px var(--sans); letter-spacing: .36em; text-transform: uppercase; color: var(--accent-text); padding-left: 12px; border-left: 1px solid var(--line2); }
 	.bar-nav { display: flex; align-items: center; gap: 22px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 	.bar-nav::-webkit-scrollbar { display: none; }
 	.bar-nav a { font: 700 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg2); white-space: nowrap; padding: 15px 0 14px; transition: color .2s; }
@@ -286,8 +314,6 @@
 	.back:hover > span:first-child { transform: translateX(-3px); }
 	.sep { width: 1px; height: 12px; background: var(--line2); }
 	.util-r { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
-	.util-link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; color: var(--fg); font: 700 12px/1 var(--sans); transition: color .2s; }
-	.util-link:hover { color: var(--accent-text); }
 	.theme-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; background: none; border: none; color: var(--fg2); font: 500 11.5px/1 var(--sans); cursor: pointer; padding: 0 4px; }
 	.tg { position: relative; width: 30px; height: 17px; border-radius: 99px; background: var(--chip); border: 1px solid var(--line2); }
 	.tg i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--fg); transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
@@ -300,9 +326,6 @@
 	@keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 	@keyframes rule { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
 	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
-	.mast-tag { animation: rise .8s var(--ease) both .5s; display: flex; align-items: center; gap: 14px; font: 700 10px/1 var(--sans); letter-spacing: .5em; padding-left: .5em; text-transform: uppercase; color: var(--accent-text); }
-	.mast-tag i { width: clamp(24px, 5vw, 56px); height: 1px; background: var(--line2); }
-	.mast-tag i:last-child { margin-left: -.5em; }
 	.secnav { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
 	.secnav-in { display: flex; justify-content: center; gap: clamp(18px, 2.4vw, 36px); border-top: 1px solid var(--fg); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; animation: rule 1s var(--ease) both .25s; }
 	.secnav-in::-webkit-scrollbar { display: none; }
@@ -310,7 +333,43 @@
 	.secnav-in a::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform: scaleX(0); transition: transform .3s var(--ease); }
 	.secnav-in a:hover, .secnav-in a.on { color: var(--fg); }
 	.secnav-in a:hover::after, .secnav-in a.on::after { transform: scaleX(1); }
+	/* Shop: a section like the others, in the accent so the way to the store is easy to find */
+	.secnav-in a.shop, .bar-nav a.shop { color: var(--accent-text); }
+	.secnav-in a.shop.on, .bar-nav a.shop.on { color: var(--fg); }
 
+	/* ---------- store bar (store pages): sticks to the top, so the shop never disappears ---------- */
+	.util-tape { display: flex; gap: 22px; margin: 0 auto; white-space: nowrap; overflow: hidden; color: var(--fg); }
+	.util-tape i { font-style: normal; color: var(--muted); margin-right: 4px; }
+	.sbar { position: sticky; top: 0; z-index: 55; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%); border-bottom: 1px solid var(--line); transition: box-shadow .3s; }
+	.sbar.stuck { box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .55); }
+	.sbar-in { max-width: var(--max); margin: 0 auto; padding: 8px var(--gut); display: flex; align-items: center; gap: 22px; }
+	.sbar-home { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; min-height: 44px; font: 500 26px/1 var(--serif); letter-spacing: -0.02em; color: var(--fg); }
+	.sbar-home:hover { color: var(--accent-text); }
+	.sbar-ico { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+	/* once the masthead has scrolled away, the bar carries the logo */
+	.sbar-logo { display: none; }
+	.sbar-logo :global(svg) { height: 22px; width: auto; color: var(--fg); display: block; }
+	.sbar.stuck .sbar-logo { display: inline-flex; padding-right: 12px; margin-right: 2px; border-right: 1px solid var(--line2); }
+	.sbar-nav { display: flex; align-items: center; gap: 20px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+	.sbar-nav::-webkit-scrollbar { display: none; }
+	.sbar-nav a { font: 600 13px/1 var(--sans); color: var(--fg2); white-space: nowrap; padding: 14px 0 13px; transition: color .2s, box-shadow .2s; }
+	.sbar-nav a:hover { color: var(--fg); }
+	.sbar-nav a.on { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
+	.sbar-r { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+	.sbar-search { display: flex; align-items: center; gap: 8px; height: 40px; width: 220px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: var(--chip); color: var(--fg2); transition: border-color .2s; }
+	.sbar-search:focus-within { border-color: var(--accent); }
+	.sbar-search label { display: grid; place-items: center; cursor: text; }
+	.sbar-search svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; flex-shrink: 0; }
+	.sbar-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--fg); font: 500 13px/1 var(--sans); outline: none; }
+	.sbar-search input::placeholder { color: var(--muted); }
+	.sbar-help { font: 600 13px/1 var(--sans); color: var(--fg2); }
+	.sbar-help:hover { color: var(--accent-text); }
+
+	@media (max-width: 1080px) {
+		.sbar-in { flex-wrap: wrap; row-gap: 0; padding-bottom: 0; }
+		.sbar-nav { order: 3; flex-basis: 100%; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 28px; }
+		.sbar-r { margin-left: auto; }
+	}
 	@media (max-width: 1240px) {
 		.bar-in { flex-wrap: wrap; row-gap: 0; padding-bottom: 0; }
 		.bar-nav { order: 3; flex-basis: 100%; gap: 20px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 28px; }
@@ -330,6 +389,12 @@
 		.bar-in { gap: 12px; }
 		.bar-logo :global(svg) { height: 22px; }
 		.mast { padding: 18px var(--gut) 14px; }
+		.sbar-home { font-size: 22px; }
+		.sbar-search { width: 40px; padding: 0; justify-content: center; }
+		.sbar-search:focus-within { width: 160px; padding: 0 12px; }
+		.sbar-search input { width: 0; flex: 0; }
+		.sbar-search:focus-within input { flex: 1; }
+		.sbar.stuck .sbar-logo { display: none; }
 		.secnav-in { justify-content: flex-start; gap: 22px; padding-right: 36px; mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
 	}
 	@media (prefers-reduced-motion: reduce) {

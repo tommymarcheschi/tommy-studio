@@ -26,7 +26,7 @@
 	const source = isNew ? undefined : a.product(page.params.id!);
 	const blank = (): AdminProduct => ({
 		id: '', title: '', cat: 'Issues', price: 0, options: [], type: 'Product', status: 'draft', visible: false,
-		stock: 0, lowAt: 10, sold30: 0, updated: 0
+		stock: 0, lowAt: 10, sold30: 0, sales30: 0, updated: 0
 	});
 	const KEY = `bm-admin-draft:${page.params.id}`;
 	let d = $state<AdminProduct>(source ? structuredClone($state.snapshot(source)) : blank());
@@ -110,7 +110,7 @@
 		a.saveProduct(out, announce);
 		try { localStorage.removeItem(KEY); } catch { /* fine */ }
 		dirty = false;
-		if (announce) ui.toast(live ? 'Changes applied to the store' : out.status === 'live' ? `${out.title} is live` : 'Draft saved');
+		if (announce) ui.toast(live ? 'Changes applied' : out.status === 'live' ? `${out.title} is live` : 'Draft saved');
 	}
 	async function discard() {
 		const ok = await ui.confirm({ title: 'Discard your changes?', body: 'The changes kept on this device go. The product in the store stays as it is.', action: 'Discard', danger: true });

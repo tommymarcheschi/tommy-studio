@@ -94,7 +94,7 @@
 
 <div class="bar">
 	<Tabs label="Shipping queue" {tabs} bind:value={tab} />
-	<span class="svc dim">USPS Ground Advantage · from Nashville, TN</span>
+	<span class="svc dim">USPS from Nashville, TN · Ground Advantage in the US, First-Class International abroad</span>
 </div>
 <FilterBar bind:q placeholder="Order, name, city, tracking" onexport={() => downloadCsv('bm-shipping', `Shipping · ${tabs.find((t) => t.key === tab)?.label}`, ['Order', 'Name', 'Ship to', 'Contents', 'Weight lb'], rows.map((o) => [o.no, a.customer(o.customer)?.name ?? '', a.customer(o.customer)?.place ?? '', o.lines.map((l) => `${l.qty}× ${l.title}`).join('; '), weight(o).toFixed(1)]))} />
 <Table label="Boxes" {rows} {cols} selectable={tab === 'needs_label' || tab === 'label'} bind:selected bulk={bulkbar} onopen={(o) => setParams({ id: o.id })} empty={tab === 'needs_label' ? 'Every box is labelled' : 'Nothing here'} filtered={!!q} onclear={() => (q = '')} />

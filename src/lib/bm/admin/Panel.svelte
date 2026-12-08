@@ -53,7 +53,12 @@
 		stack = [...stack, id];
 		layer = stack.length;
 		lock();
-		queueMicrotask(() => box?.focus());
+		// focus a field marked data-autofocus (the search box), else the panel itself;
+		// never pull focus out of a field the opener already put it in
+		queueMicrotask(() => {
+			if (box?.contains(document.activeElement)) return;
+			(box?.querySelector<HTMLElement>('[data-autofocus]') ?? box)?.focus();
+		});
 		return () => {
 			stack = stack.filter((x) => x !== id);
 			lock();
@@ -68,7 +73,12 @@
 	function onkey(e: KeyboardEvent) {
 		if (!open || e.key !== 'Escape' || stack[stack.length - 1] !== id || locked) return;
 		const t = e.target as HTMLElement;
-		if (guard && t?.matches?.('input, textarea, select') && (t as HTMLInputElement).value) return;
+		// the first Escape leaves a field with something typed in it; the next one closes
+		if (guard && t?.matches?.('input, textarea, select') && (t as HTMLInputElement).value) {
+			t.blur();
+			box?.focus();
+			return;
+		}
 		e.stopPropagation();
 		dismiss();
 	}

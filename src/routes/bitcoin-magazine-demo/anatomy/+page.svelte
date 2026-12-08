@@ -21,16 +21,13 @@
 	import { HALVING_TO, blocksAhead, datedLabel, stampLabel } from '$lib/bm/snapshot';
 	import { onMount } from 'svelte';
 	import '$lib/bm/tokens.css';
-	import { THEME_BOOT, restoreTheme, saveTheme, themeWipe } from '$lib/bm/theme';
-	import BmLogo from '$lib/bm/BmLogo.svelte';
+	import BmShell from '$lib/bm/BmShell.svelte';
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
-	import BmFooter from '$lib/bm/BmFooter.svelte';
 	import { chapters, headerFields, glossary } from '$lib/bm/anatomy';
 	import { articleHref } from '$lib/data/bm-articles';
 
 	const live = getLive();
 	const tip = $derived(live.tip);
-	let reduced = false;
 
 	// ---------- vital signs ----------
 	// Everything marked `exact` is computed from the block height alone, so it
@@ -93,14 +90,6 @@
 		] }
 	]);
 
-	// ---------- theme: shared with the homepage ----------
-	let theme = $state<'ink' | 'paper'>('ink');
-	function applyTheme() {
-		theme = theme === 'ink' ? 'paper' : 'ink';
-		saveTheme(theme);
-	}
-	const toggleTheme = (e: MouseEvent) => themeWipe(e, reduced, applyTheme);
-
 	// ---------- the specimen: which part of the block is under the pointer ----------
 	let part = $state<string | null>(null);
 	const partNote: Record<string, string> = {
@@ -118,9 +107,6 @@
 	let js = $state(false);
 	onMount(() => {
 		js = true;
-		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-		const stored = restoreTheme();
-		if (stored) theme = stored;
 
 		const spy = new IntersectionObserver(
 			(es) => es.forEach((en) => { if (en.isIntersecting) active = en.target.id; }),
@@ -150,25 +136,11 @@
 	description="Blocks, the mempool, fees, mining, the halving and keys. How Bitcoin actually works, explained from the inside out by Bitcoin Magazine."
 	image="/b27/b25-crowd.webp"
 >
-	<meta name="theme-color" content="#0c0c0d" />
-	{@html THEME_BOOT}
 </BmHead>
 
-<div class="an" id="top" class:js>
-	<a class="skip" href="#main">Skip to content</a>
-
-	<header class="top">
-		<a class="top-logo" href="/bitcoin-magazine-demo" aria-label="Bitcoin Magazine — home"><BmLogo /></a>
-		<span class="top-crumb"><a href="/bitcoin-magazine-demo">Home</a><i>/</i><b>Bitcoin’s anatomy</b></span>
-		<div class="top-r">
-			<span class="top-blk">Block <b>{tip.toLocaleString('en-US')}</b></span>
-			<button class="theme-btn" onclick={toggleTheme} aria-pressed={theme === 'paper'} aria-label="Switch to {theme === 'ink' ? 'Paper' : 'Ink'} theme">
-				<span class="tg" aria-hidden="true"><i></i></span><span class="tg-l">{theme === 'ink' ? 'Ink' : 'Paper'}</span>
-			</button>
-		</div>
-	</header>
-
-	<main id="main">
+<!-- the site's own frame (masthead, the one nav, footer); the chapter index below is this page's sticky nav, so no compact bar -->
+<BmShell kind="magazine" on="Learn" compact={false} note="A first pass at the explainer hub. The figures are sample data.">
+<div class="an" class:js>
 		<!-- ================= HERO: the dissected block ================= -->
 		<section class="hero">
 			<div class="hero-copy">
@@ -317,10 +289,8 @@
 				<a class="btn-sub big" href="/bitcoin-magazine-demo#chain">Open The Chain <span aria-hidden="true">→</span></a>
 			</div>
 		</section>
-	</main>
-
-	<BmFooter {theme} home="/bitcoin-magazine-demo" ontheme={toggleTheme} />
 </div>
+</BmShell>
 
 <style>
 	/* tokens, Ink / Paper and the theme wipe: src/lib/bm/tokens.css (shared with the rest of the paper) */
@@ -339,8 +309,6 @@
 	.wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
 	.eyebrow { font: 700 10.5px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--accent-text); }
 	.meta { font: 500 11px/1.4 var(--mono); color: var(--muted); }
-	.skip { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 10px 14px; background: var(--accent); color: var(--on-accent) !important; font-weight: 700; border-radius: 6px; transform: translateY(-150%); transition: transform .2s; }
-	.skip:focus { transform: none; }
 	.u { background-image: linear-gradient(currentColor, currentColor); background-size: 0% 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size .45s var(--ease); padding-bottom: 1px; }
 	a:hover .u, a:focus-visible .u { background-size: 100% 1px; }
 	.btn-sub { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--accent); color: var(--on-accent) !important; border-radius: 999px; padding: 13px 22px; font: 700 12.5px/1 var(--sans); letter-spacing: .02em; white-space: nowrap; transition: transform .2s var(--ease), box-shadow .2s, filter .2s; }
@@ -352,20 +320,6 @@
 	.sec-head h2 { font: 500 clamp(28px, 3vw, 40px)/1.05 var(--serif); letter-spacing: -0.02em; }
 	.sec-head .mono { font-size: 11px; }
 
-	/* ---------- top bar ---------- */
-	.top { max-width: var(--max); margin: 0 auto; padding: 16px var(--gut); display: flex; align-items: center; gap: 24px; border-bottom: 1px solid var(--line); animation: rise .7s var(--ease) both; }
-	.top-logo { display: flex; flex-shrink: 0; }
-	.top-logo :global(svg) { height: 30px; width: auto; color: var(--fg); display: block; }
-	.top-crumb { display: inline-flex; align-items: center; gap: 10px; font: 500 11.5px/1 var(--mono); color: var(--muted); white-space: nowrap; }
-	.top-crumb a:hover { color: var(--fg); }
-	.top-crumb i { font-style: normal; opacity: .5; }
-	.top-crumb b { color: var(--fg); font-weight: 600; }
-	.top-r { margin-left: auto; display: flex; align-items: center; gap: 18px; font: 500 11.5px/1 var(--mono); color: var(--fg2); white-space: nowrap; }
-	.top-blk b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-	.theme-btn { display: inline-flex; align-items: center; gap: 8px; background: none; border: none; color: var(--fg2); font: 500 11.5px/1 var(--mono); cursor: pointer; padding: 4px; }
-	.tg { position: relative; width: 30px; height: 17px; border-radius: 99px; background: var(--chip); border: 1px solid var(--line2); }
-	.tg i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--fg); transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
-	.theme-btn[aria-pressed='true'] .tg i { transform: translateX(13px); background: var(--accent); }
 
 	/* ---------- hero ---------- */
 	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
@@ -491,9 +445,6 @@
 	}
 	@media (max-width: 760px) {
 		.an { --gut: 18px; }
-		.top { gap: 14px; }
-		.top-crumb, .tg-l { display: none; }
-		.top-logo :global(svg) { height: 24px; }
 		.dek { font-size: 19px; }
 		.fields { grid-template-columns: 1fr 1fr; }
 		.spec-body { grid-template-columns: 1fr; }

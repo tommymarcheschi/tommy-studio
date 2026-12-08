@@ -78,13 +78,14 @@
 			]
 		},
 		{
-			h: 'Print & Store',
+			h: 'Shop & Print',
 			links: [
-				{ t: 'The print edition', href: `${MAG_PATH}/print` },
-				{ t: 'Subscribe to print', href: SUBSCRIBE_HREF },
+				{ t: 'Shop all products', href: STORE_PATH },
 				{ t: 'Back issues', href: shelf('Issues') },
 				{ t: 'Books', href: shelf('Books') },
-				{ t: 'The Store', href: STORE_PATH },
+				{ t: 'Prints & Art', href: shelf('Prints') },
+				{ t: 'Subscribe to print', href: SUBSCRIBE_HREF },
+				{ t: 'The print edition', href: `${MAG_PATH}/print` },
 				{ t: 'Store help', href: `${STORE_PATH}/help` }
 			]
 		},
@@ -459,7 +460,7 @@
 			<ul class="lg">
 				{#each legal as l}<li><a href={l.href} {...attrs(l.href)}>{l.t}</a></li>{/each}
 			</ul>
-			<p class="colo">Vol. XV <span>·</span> Block {tip.toLocaleString('en-US')} <span>·</span> Concept redesign, demo data</p>
+			<p class="colo">Block {tip.toLocaleString('en-US')} <span>·</span> Concept redesign, demo data</p>
 			<a class="totop" href="#top">Back to top <span aria-hidden="true">↑</span></a>
 		</div>
 	</div>

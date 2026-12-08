@@ -37,6 +37,8 @@ export interface Author {
 const DESKS = new Set(['Markets Desk', 'Editorial Staff', 'The Editors']);
 const ROLES: Record<string, string> = Object.fromEntries(opinion.filter((o) => !DESKS.has(o.author)).map((o) => [o.author, o.role]));
 export const authorHref = (name: string) => `${MAG_PATH}/author/${slugify(name)}`;
+/** a desk byline ("Markets Desk") rather than a person */
+export const isDesk = (name: string) => DESKS.has(name);
 
 const AUTHORS: Author[] = (() => {
 	const by = new Map<string, Story0[]>();
@@ -111,7 +113,9 @@ export async function listArticles(at: Clock, by: { author?: string; topic?: str
 
 /* ---------- search · articles.search (a generated tsvector), queried with websearch_to_tsquery ----------
    Every word must appear in the headline, standfirst, section or byline. A headline
-   that starts with the query comes first, then the newest. */
+   that starts with the query comes first, then the newest. (The tsvector holds the
+   headline and standfirst today; section and byline join it once a trigger keeps
+   them in a search column, since a generated column can't read other tables.) */
 export async function searchArticles(q: string, at: Clock): Promise<Article[]> {
 	const t = q.trim().toLowerCase();
 	if (!t) return [];

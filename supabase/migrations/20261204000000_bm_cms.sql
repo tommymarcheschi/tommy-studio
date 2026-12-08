@@ -7,8 +7,10 @@
 --
 -- Who can do what (row level security, at the bottom):
 --   anyone      reads published content and products on sale
---   a reader    also reads and writes their own profile, saves and orders
---   staff       (profiles.role editor or admin) write content and products
+--   a reader    also reads and writes their own profile, saves and orders, and bids
+--   editors     (profiles.role editor or admin) write the paper
+--   the store   (profiles.role store or admin) writes products and works orders;
+--               only they and the customer see an order's email and address
 --   the server  (service role, bypasses RLS) takes payments, writes orders,
 --               confirms newsletter sign-ups
 -- ============================================================
@@ -17,7 +19,7 @@ create extension if not exists citext;
 
 create type content_status as enum ('draft', 'scheduled', 'published', 'archived');
 create type article_art    as enum ('photo', 'product', 'plate');
-create type staff_role     as enum ('reader', 'editor', 'admin');
+create type staff_role     as enum ('reader', 'editor', 'store', 'admin');
 create type product_status as enum ('draft', 'active', 'preorder', 'sold_out', 'archived');
 create type order_status   as enum ('pending', 'paid', 'fulfilled', 'cancelled', 'refunded');
 create type pay_rail       as enum ('lightning', 'onchain', 'card');
@@ -31,6 +33,23 @@ create table profiles (
 	role         staff_role not null default 'reader',
 	created_at   timestamptz not null default now()
 );
+
+-- Signing up makes the profile: readers have no insert rights on profiles of their own.
+create function handle_new_user() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+	insert into public.profiles (id, display_name) values (new.id, new.raw_user_meta_data ->> 'display_name');
+	return new;
+end $$;
+create trigger on_auth_user_created after insert on auth.users for each row execute function handle_new_user();
+
+-- Keeps updated_at honest (the XML site map's lastmod reads it).
+create function touch_updated_at() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+	new.updated_at := now();
+	return new;
+end $$;
 
 -- A byline. A person, or a desk ("Markets Desk"). Staff authors link to their login.
 create table authors (
@@ -113,6 +132,7 @@ create index articles_feed_idx    on articles (published_at desc) where status =
 create index articles_section_idx on articles (section_slug, published_at desc) where status = 'published';
 create index articles_author_idx  on articles (author_id, published_at desc) where status = 'published';
 create index articles_search_idx  on articles using gin (search);
+create trigger articles_touch before update on articles for each row execute function touch_updated_at();
 
 create table article_topics (
 	article_id uuid not null references articles (id) on delete cascade,
@@ -128,6 +148,7 @@ create table placements (
 	article_id uuid not null references articles (id) on delete cascade,
 	primary key (slot, position)
 );
+create index placements_article_idx on placements (article_id);
 
 -- Any old address that should lead somewhere new (WordPress categories, tags, renamed slugs).
 create table redirects (
@@ -220,8 +241,12 @@ create table auctions (
 	product_id    uuid primary key references products (id) on delete cascade,
 	starts_at     timestamptz not null,
 	ends_at       timestamptz not null,
-	reserve_cents int,
 	check (ends_at > starts_at)
+);
+-- The reserve sits apart so bidders can read the auction but never its floor.
+create table auction_reserves (
+	product_id    uuid primary key references auctions (product_id) on delete cascade,
+	reserve_cents int not null check (reserve_cents > 0)
 );
 create table bids (
 	id           uuid primary key default gen_random_uuid(),
@@ -230,7 +255,8 @@ create table bids (
 	amount_cents int  not null check (amount_cents > 0),
 	placed_at    timestamptz not null default now()
 );
-create index bids_top_idx on bids (product_id, amount_cents desc);
+create index bids_top_idx    on bids (product_id, amount_cents desc);
+create index bids_bidder_idx on bids (bidder_id);
 
 create table orders (
 	id           uuid primary key default gen_random_uuid(),
@@ -243,6 +269,7 @@ create table orders (
 	ship_to      jsonb,
 	created_at   timestamptz not null default now()
 );
+create index orders_profile_idx on orders (profile_id, created_at desc);
 create table order_items (
 	order_id   uuid not null references orders (id) on delete cascade,
 	variant_id uuid not null references product_variants (id),
@@ -251,6 +278,7 @@ create table order_items (
 	qty        int  not null check (qty > 0),
 	primary key (order_id, variant_id)
 );
+create index order_items_variant_idx on order_items (variant_id);
 
 -- ---------- readers ----------
 
@@ -275,12 +303,19 @@ create table saved_articles (
 	saved_at   timestamptz not null default now(),
 	primary key (profile_id, article_id)
 );
+create index saved_articles_article_idx on saved_articles (article_id);
 
 -- ---------- row level security ----------
 
-create function is_staff() returns boolean
-language sql stable security definer set search_path = public as $$
-	select exists (select 1 from profiles where id = auth.uid() and role in ('editor', 'admin'));
+-- Security definer so a policy can read the caller's role through profiles' own RLS;
+-- an empty search_path so nothing a user creates can stand in for these tables.
+create function is_editor() returns boolean
+language sql stable security definer set search_path = '' as $$
+	select exists (select 1 from public.profiles where id = (select auth.uid()) and role in ('editor', 'admin'));
+$$;
+create function is_store_staff() returns boolean
+language sql stable security definer set search_path = '' as $$
+	select exists (select 1 from public.profiles where id = (select auth.uid()) and role in ('store', 'admin'));
 $$;
 
 alter table profiles               enable row level security;
@@ -300,6 +335,7 @@ alter table products               enable row level security;
 alter table product_variants       enable row level security;
 alter table issues                 enable row level security;
 alter table auctions               enable row level security;
+alter table auction_reserves       enable row level security;
 alter table bids                   enable row level security;
 alter table orders                 enable row level security;
 alter table order_items            enable row level security;
@@ -307,35 +343,62 @@ alter table newsletters            enable row level security;
 alter table newsletter_subscribers enable row level security;
 alter table saved_articles         enable row level security;
 
--- reference content: anyone reads, staff write
+-- (auth.uid() and the role checks are wrapped in a select so Postgres runs them once per query, not per row)
+
+-- the paper's reference content: anyone reads, editors write
 do $$
 declare t text;
 begin
 	foreach t in array array['authors', 'media', 'sections', 'topics', 'article_topics', 'placements', 'redirects',
-	                         'learn_chapters', 'glossary_terms', 'shows', 'issues', 'auctions', 'newsletters', 'product_variants']
+	                         'learn_chapters', 'glossary_terms', 'shows', 'newsletters']
 	loop
 		execute format('create policy "anyone reads" on %I for select using (true)', t);
-		execute format('create policy "staff write" on %I for all to authenticated using (is_staff()) with check (is_staff())', t);
+		execute format('create policy "editors write" on %I for all to authenticated using ((select is_editor())) with check ((select is_editor()))', t);
 	end loop;
 end $$;
 
--- published content: anyone reads what is out, staff see and write everything
+-- published content: anyone reads what is out, editors see and write everything
 create policy "anyone reads published" on articles for select using (status = 'published' and published_at <= now());
-create policy "staff write"            on articles for all to authenticated using (is_staff()) with check (is_staff());
+create policy "editors write"          on articles for all to authenticated using ((select is_editor())) with check ((select is_editor()));
 create policy "anyone reads published" on episodes for select using (status = 'published' and published_at <= now());
-create policy "staff write"            on episodes for all to authenticated using (is_staff()) with check (is_staff());
-create policy "anyone reads on sale"   on products for select using (status in ('active', 'preorder', 'sold_out'));
-create policy "staff write"            on products for all to authenticated using (is_staff()) with check (is_staff());
+create policy "editors write"          on episodes for all to authenticated using ((select is_editor())) with check ((select is_editor()));
+
+-- the store: anyone reads what is on sale, and what hangs off it; a draft and its prices stay inside
+create policy "anyone reads on sale" on products for select using (status in ('active', 'preorder', 'sold_out'));
+create policy "store writes"         on products for all to authenticated using ((select is_store_staff())) with check ((select is_store_staff()));
+do $$
+declare t text;
+begin
+	foreach t in array array['product_variants', 'auctions']
+	loop
+		-- products' own policy runs inside the exists: a visitor only finds products on sale
+		execute format('create policy "anyone reads on sale" on %I for select using (exists (select 1 from products p where p.id = product_id))', t);
+		execute format('create policy "store writes" on %I for all to authenticated using ((select is_store_staff())) with check ((select is_store_staff()))', t);
+	end loop;
+end $$;
+create policy "anyone reads"  on issues for select using (product_id is null or exists (select 1 from products p where p.id = product_id));
+create policy "editors and the store write" on issues for all to authenticated using ((select is_editor()) or (select is_store_staff())) with check ((select is_editor()) or (select is_store_staff()));
+create policy "store only"    on auction_reserves for all to authenticated using ((select is_store_staff())) with check ((select is_store_staff()));
 
 -- a reader's own rows
-create policy "own profile"   on profiles for select to authenticated using (id = auth.uid() or is_staff());
-create policy "rename myself" on profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
-create policy "own saves"     on saved_articles for all to authenticated using (profile_id = auth.uid()) with check (profile_id = auth.uid());
-create policy "own orders"    on orders for select to authenticated using (profile_id = auth.uid() or is_staff());
-create policy "own order lines" on order_items for select to authenticated
-	using (exists (select 1 from orders o where o.id = order_id and (o.profile_id = auth.uid() or is_staff())));
+create policy "own profile"   on profiles for select to authenticated using (id = (select auth.uid()) or (select is_editor()) or (select is_store_staff()));
+create policy "rename myself" on profiles for update to authenticated using (id = (select auth.uid())) with check (id = (select auth.uid()));
+create policy "own saves"     on saved_articles for all to authenticated using (profile_id = (select auth.uid())) with check (profile_id = (select auth.uid()));
+
+-- orders: the customer and the store, never the newsroom (an order carries an email and an address)
+create policy "own orders"       on orders for select to authenticated using (profile_id = (select auth.uid()) or (select is_store_staff()));
+create policy "store works them" on orders for update to authenticated using ((select is_store_staff())) with check ((select is_store_staff()));
+create policy "own order lines"  on order_items for select to authenticated
+	using (exists (select 1 from orders o where o.id = order_id and (o.profile_id = (select auth.uid()) or (select is_store_staff()))));
+
+-- bids: public while the auction runs; a reader bids as themselves, on an open auction, now
 create policy "anyone reads bids" on bids for select using (true);
-create policy "bid as myself"     on bids for insert to authenticated with check (bidder_id = auth.uid());
+create policy "bid as myself"     on bids for insert to authenticated with check (
+	bidder_id = (select auth.uid())
+	and exists (select 1 from auctions a where a.product_id = bids.product_id and now() between a.starts_at and a.ends_at)
+);
+revoke insert on bids from anon, authenticated;
+grant  insert (product_id, bidder_id, amount_cents) on bids to authenticated;
 
 -- a reader may rename themselves but never promote themselves
 revoke update on profiles from authenticated;

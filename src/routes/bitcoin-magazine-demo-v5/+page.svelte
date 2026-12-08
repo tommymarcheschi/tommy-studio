@@ -789,8 +789,8 @@
 				<div class="ar-copy">
 					<p>Every issue, placed at the block it went to press. Four limited-run collector’s issues a year, delivered to your door.</p>
 					<div class="ar-cta">
-						<a class="btn-sub" href="/bitcoin-magazine-store-demo">Subscribe to print</a>
-						<a class="btn-ghost" href="/bitcoin-magazine-store-demo">Shop the archive →</a>
+						<a class="btn-sub" href="/bitcoin-magazine-demo/store">Subscribe to print</a>
+						<a class="btn-ghost" href="/bitcoin-magazine-demo/store">Shop the archive →</a>
 					</div>
 				</div>
 			</div>
@@ -799,7 +799,7 @@
 					{#each archive as a}
 						{#if a.kind === 'cover'}
 							<li class="tl-i cover">
-								<a href="/bitcoin-magazine-store-demo">
+								<a href="/bitcoin-magazine-demo/store">
 									<span class="cov"><img use:fadeIn class="fi" src={a.img} alt="{a.t} cover" loading="lazy" width="900" height="900" /></span>
 									<span class="tl-cap">
 										<b>{a.t}</b>
@@ -839,7 +839,7 @@
 			<div class="foot-cols">
 				<div class="fc"><h2>Read</h2><a href="#latest">News</a><a href="#latest">Markets</a><a href="#latest">Policy</a><a href="#latest">Technology</a><a href="#opinion">Opinion</a></div>
 				<div class="fc"><h2>Watch</h2><a href="#bmtv">BMTV Live</a><a href="#bmtv">Shows</a><a href="#bmtv">Podcasts</a></div>
-				<div class="fc"><h2>Shop</h2><a href="/bitcoin-magazine-store-demo">Print subscription</a><a href="/bitcoin-magazine-store-demo">Back issues</a><a href="/bitcoin-magazine-store-demo">Books & prints</a></div>
+				<div class="fc"><h2>Shop</h2><a href="/bitcoin-magazine-demo/store">Print subscription</a><a href="/bitcoin-magazine-demo/store">Back issues</a><a href="/bitcoin-magazine-demo/store">Books & prints</a></div>
 				<div class="fc"><h2>Company</h2><a href="https://b.tc" target="_blank" rel="noopener">BTC Inc</a><a href="https://b.tc/conference" target="_blank" rel="noopener">The Conference</a><a href="#newsletter">Advertise</a><a href="#newsletter">Careers</a></div>
 			</div>
 			<div class="foot-mark"><BmLogo label="Bitcoin Magazine" /></div>

@@ -69,7 +69,7 @@
 		<dl class="kv">
 			<dt>Name</dt><dd><a class="linkish" href="{ADMIN_PATH}/customers?id={c?.id}">{c?.name}</a></dd>
 			<dt>Email</dt><dd>{c?.email}</dd>
-			<dt>Ships to</dt><dd>{physical(order) ? c?.place : 'Nothing to ship'}</dd>
+			<dt>Ships to</dt><dd>{physical(order) ? c?.place : `${c?.place} · with each quarter’s mailing`}</dd>
 			{#if order.tracking}<dt>Tracking</dt><dd class="mono">{order.carrier} · {order.tracking}</dd>{/if}
 		</dl>
 	</section>

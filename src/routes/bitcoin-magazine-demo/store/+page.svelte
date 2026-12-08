@@ -1,10 +1,10 @@
 <script lang="ts">
 	/* ============================================================
 	   Bitcoin Magazine — The Store (concept redesign)
-	   The shop counter of the same paper as /bitcoin-magazine-demo:
-	   same tokens, same Ink / Paper themes, same masthead grammar.
-	   • Utility strip → masthead → category nav, collapsing to a
-	     compact bar (logo · categories · search · bag).
+	   The paper's shop, inside the paper: the same frame as every other
+	   page (BmShell: masthead, the one nav with Shop in it, footer),
+	   plus the store bar it adds on store pages (shelves, search, the
+	   bag), which stays at the top while you shop.
 	   • ⌘K / "/" product search, quick view, and the bag drawer it
 	     shares with the product pages (src/lib/bm/BagDrawer.svelte).
 	   • Rotating feature, the Collector's Vault, the catalogue.
@@ -16,12 +16,11 @@
 	import BmHead from '$lib/bm/BmHead.svelte';
 	import { getLive } from '$lib/bm/live.svelte';
 	import { onMount, tick } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import '$lib/bm/tokens.css';
-	import { THEME_BOOT, restoreTheme, saveTheme, themeWipe } from '$lib/bm/theme';
 	import { flip } from 'svelte/animate';
 	import { fade } from 'svelte/transition';
-	import BmLogo from '$lib/bm/BmLogo.svelte';
-	import BmFooter from '$lib/bm/BmFooter.svelte';
+	import BmShell from '$lib/bm/BmShell.svelte';
 	import BagDrawer from '$lib/bm/BagDrawer.svelte';
 
 	import { demo, BAG_KEY, amount, productHref, describe, STORE_PATH, type Product, type BagLine } from '$lib/data/bm-store';
@@ -102,7 +101,38 @@
 		const hay = `${p.title} ${p.cat} ${p.tag ?? ''} ${p.blurb ?? ''}`.toLowerCase();
 		return words.every((t) => hay.includes(t));
 	};
-	const shown = $derived(catalog.filter((p) => (active === 'All' || p.cat === active) && matches(p, query)));
+	// the sidebar and toolbar over the grid, as on any shop: category, price, in stock, sort
+	type Sort = 'featured' | 'price-asc' | 'price-desc' | 'title';
+	const SORTS: { k: Sort; label: string }[] = [
+		{ k: 'featured', label: 'Featured' },
+		{ k: 'price-asc', label: 'Price, low to high' },
+		{ k: 'price-desc', label: 'Price, high to low' },
+		{ k: 'title', label: 'Alphabetical' }
+	];
+	const PRICES = [
+		{ k: 'any', label: 'Any price', ok: () => true },
+		{ k: 'u30', label: 'Under $30', ok: (n: number) => n < 30 },
+		{ k: '30-100', label: '$30 to $100', ok: (n: number) => n >= 30 && n <= 100 },
+		{ k: '100-300', label: '$100 to $300', ok: (n: number) => n > 100 && n <= 300 },
+		{ k: 'o300', label: 'Over $300', ok: (n: number) => n > 300 }
+	];
+	let sort = $state<Sort>('featured');
+	let priceBand = $state('any');
+	let inStock = $state(false);
+	const from = (p: Product) => amount(p.options?.[0]?.price ?? p.price);
+	const inCat = (p: Product) => active === 'All' || p.cat === active;
+	const catCount = (c: string) => (c === 'All' ? catalog.length : catalog.filter((p) => p.cat === c).length);
+	const filtered = $derived(
+		catalog.filter((p) => inCat(p) && matches(p, query) && PRICES.find((b) => b.k === priceBand)!.ok(from(p)) && (!inStock || buyable(p)))
+	);
+	const shown = $derived(
+		sort === 'featured'
+			? filtered
+			: [...filtered].sort((x, y) => (sort === 'title' ? x.title.localeCompare(y.title) : sort === 'price-asc' ? from(x) - from(y) : from(y) - from(x)))
+	);
+	const narrowed = $derived(priceBand !== 'any' || inStock);
+	let filtersOpen = $state(false); // phone: the sidebar opens over the grid
+	function clearFilters() { active = 'All'; query = ''; priceBand = 'any'; inStock = false; }
 	const searching = $derived(query.trim().length > 0);
 
 	let reduced = $state(false);
@@ -291,20 +321,11 @@
 		return () => { document.documentElement.style.overflow = ''; };
 	});
 
-	// ---------- theme (shared with the magazine: Ink default, Paper optional) ----------
-	let theme = $state<'ink' | 'paper'>('ink');
-	function applyTheme() {
-		theme = theme === 'ink' ? 'paper' : 'ink';
-		saveTheme(theme);
-	}
-	const toggleTheme = (e: MouseEvent) => themeWipe(e, reduced, applyTheme);
-
 	// ---------- scroll choreography ----------
-	let navEl = $state<HTMLElement | null>(null);
-	let barShow = $state(false);
 	let js = $state(false);
 	let spy = $state<'top' | 'vault' | 'shop'>('top');
-	const navOn = $derived(spy === 'vault' ? 'Vault' : spy === 'shop' && active !== 'All' ? active : '');
+	// the store bar's highlight: the shelf you're looking at
+	const navOn = $derived(spy === 'vault' ? 'Vault' : spy === 'shop' ? active : '');
 
 	async function retry() {
 		load = 'loading';
@@ -314,8 +335,6 @@
 
 	onMount(() => {
 		js = true;
-		const stored = restoreTheme();
-		if (stored) theme = stored;
 		// the saved bag (not in ?stress, whose fixture items must never be saved as real ones)
 		if (!new URLSearchParams(location.search).has('stress')) {
 			try {
@@ -326,11 +345,9 @@
 		}
 		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-		// arriving from a product page: ?bag=open shows the bag, ?cat=Books pins a shelf
+		// arriving from a product page: ?bag=open shows the bag (?cat= is handled in afterNavigate below)
 		const params = new URLSearchParams(location.search);
 		if (params.get('bag') === 'open') bagOpen = true;
-		const wanted = params.get('cat');
-		if (wanted && demo.catalog.some((p) => p.cat === wanted)) { active = wanted; tick().then(() => scrollToId('shop')); }
 
 		// ?stress swaps in fixture records (or a loading / error / empty state)
 		const mode = params.get('stress');
@@ -340,13 +357,6 @@
 			else if (mode === 'empty') { catalog = []; collectors = []; }
 			else import('./stress').then((m) => ({ catalog, collectors } = m.stressData(demo.catalog, Date.now())));
 		}
-
-		let raf = 0;
-		const update = () => { raf = 0; if (navEl) barShow = navEl.getBoundingClientRect().bottom < 0; };
-		const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
-		addEventListener('scroll', onScroll, { passive: true });
-		addEventListener('resize', onScroll, { passive: true });
-		update();
 
 		// scroll-reveal: content is visible without JS; only hidden once JS is live
 		const io = new IntersectionObserver(
@@ -365,13 +375,23 @@
 		document.querySelectorAll('[data-spy]').forEach((el) => spyIo.observe(el));
 
 		return () => {
-			removeEventListener('scroll', onScroll);
-			removeEventListener('resize', onScroll);
-			cancelAnimationFrame(raf);
 			io.disconnect();
 			spyIo.disconnect();
 			clearTimeout(pulseTimer);
 		};
+	});
+
+	// The store bar's links land here: ?cat=Books pins that shelf (?cat=All shows everything),
+	// ?q= searches the catalogue; either way the page goes to the grid. Here rather than in
+	// onMount, because SvelteKit scrolls a new page to the top after mounting it.
+	afterNavigate(({ to }) => {
+		const params = to?.url.searchParams;
+		const wanted = params?.get('cat');
+		const q = params?.get('q');
+		if (q != null) { active = 'All'; query = q; }
+		else if (wanted === 'All' || (wanted && catalog.some((p) => p.cat === wanted))) { active = wanted; query = ''; }
+		else return;
+		tick().then(() => scrollToId('shop'));
 	});
 
 	const tip = $derived(getLive().tip);
@@ -383,13 +403,7 @@
 	image="/bmag/products/p9.webp"
 	site="Bitcoin Magazine Store"
 >
-	<meta name="theme-color" content="#0c0c0d" />
-	<link rel="preconnect" href="https://fonts.googleapis.com" />
-	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-	<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
 	<link rel="preload" as="image" href={slides[0].p.img} />
-	<!-- apply the remembered theme before first paint (no flash) -->
-	{@html THEME_BOOT}
 </BmHead>
 
 <svelte:window onkeydown={onKey} />
@@ -405,17 +419,6 @@
 	</button>
 {/snippet}
 
-{#snippet catLinks()}
-	{#each navCats as c}
-		<a
-			href={c.to === 'Vault' ? '#collect' : '#shop'}
-			class:on={navOn === c.to}
-			aria-current={navOn === c.to ? 'true' : undefined}
-			onclick={(e) => goCat(c.to, e)}>{c.label}</a
-		>
-	{/each}
-{/snippet}
-
 {#snippet pic(p: { id: string; img?: string; cat: string }, alt: string, eager: boolean)}
 	{#if p.img && !broken[p.id]}
 		<img src={p.img} {alt} width="900" height="900" loading={eager ? undefined : 'lazy'} use:guard={p.id} />
@@ -424,81 +427,13 @@
 	{/if}
 {/snippet}
 
-<div class="bm" class:js>
-	<a class="skip" href="#main">Skip to content</a>
+<BmShell kind="store" on={navOn} note="No live checkout. Products and prices are from the real store; nothing can be bought here." bag={bagButton}>
+<div class="store" class:js>
 	<p class="sr" aria-live="polite">{justAdded ? 'Added to bag' : ''}</p>
 	{#if stress}
-		<p class="stress">Layout stress test ({stress}) · fixture data, not real products · <a href="/bitcoin-magazine-store-demo" data-sveltekit-reload>Exit</a></p>
+		<p class="stress">Layout stress test ({stress}) · fixture data, not real products · <a href={STORE_PATH} data-sveltekit-reload>Exit</a></p>
 	{/if}
 
-	<!-- ================= COMPACT BAR (after the masthead leaves) ================= -->
-	<div class="bar" class:show={barShow} aria-hidden={!barShow} inert={!barShow}>
-		<div class="bar-in">
-			<a class="bar-logo" href="#top" aria-label="Bitcoin Magazine Store — back to top">
-				<BmLogo label="" /><span class="bar-tag">Store</span>
-			</a>
-			<nav class="bar-nav" aria-label="Store categories (compact)">
-				<a class="bar-back" href="/bitcoin-magazine-demo"><span aria-hidden="true">←</span> Magazine</a>
-				{@render catLinks()}
-			</nav>
-			<div class="bar-r">
-				<button class="search-pill" onclick={() => (searchOpen = true)} aria-label="Search the store (⌘K)">
-					{@render searchIcon()}<span>Search the store</span><kbd>⌘K</kbd>
-				</button>
-				{@render bagButton()}
-			</div>
-		</div>
-	</div>
-
-	<!-- ================= UTILITY STRIP ================= -->
-	<div class="util" id="top">
-		<div class="util-l">
-			<a class="back" href="/bitcoin-magazine-demo">
-				<span aria-hidden="true">←</span>
-				<span class="hide-s">Bitcoin Magazine</span><span class="show-s">Magazine</span>
-			</a>
-			<span class="sep hide-s"></span>
-			<span class="hide-s">Block <b>{tip.toLocaleString('en-US')}</b></span>
-		</div>
-		<div class="util-tape" aria-label="Store information">
-			<span class="tk"><i>Shipping</i><b>Free &amp; tracked over $100</b></span>
-			<span class="tk"><i>Ships in</i><b>2–3 business days</b></span>
-			<span class="tk"><i>Pay in</i><b>₿ · ⚡ · Card</b></span>
-		</div>
-		<div class="util-r">
-			<button class="search-pill" onclick={() => (searchOpen = true)} aria-label="Search the store (⌘K)">
-				{@render searchIcon()}<span>Search</span><kbd class="hide-s">⌘K</kbd>
-			</button>
-			<button class="theme-btn" onclick={toggleTheme} aria-pressed={theme === 'paper'} aria-label="Switch to {theme === 'ink' ? 'Paper' : 'Ink'} theme">
-				<span class="tg" aria-hidden="true"><i></i></span>
-				<span class="hide-s">{theme === 'ink' ? 'Ink' : 'Paper'}</span>
-			</button>
-			{@render bagButton()}
-		</div>
-	</div>
-
-	<!-- ================= MASTHEAD ================= -->
-	<header class="mast">
-		<div class="mast-flank l">
-			<span>Magazines, books, prints &amp; hardware</span>
-			<span>Concept demo · no live checkout · <a href="{STORE_PATH}/admin">Store admin →</a></span>
-		</div>
-		<h1 class="mast-logo">
-			<BmLogo label="" />
-			<span class="mast-tag" aria-hidden="true"><i></i>The Store<i></i></span>
-			<span class="sr">Bitcoin Magazine — The Store</span>
-		</h1>
-		<div class="mast-flank r">
-			<a href="#shop" onclick={(e) => goCat('Issues', e)}>Issue #42 is on sale →</a>
-			<a href="/bitcoin-magazine-demo">Read today’s paper →</a>
-		</div>
-	</header>
-
-	<nav class="secnav" aria-label="Store categories" bind:this={navEl}>
-		<div class="secnav-in" class:bare={!navCats.length}>{@render catLinks()}</div>
-	</nav>
-
-	<main id="main">
 		<!-- ================= THE FEATURE ================= -->
 		<section class="hero" aria-roledescription="carousel" aria-label="Featured in the store" data-spy="top">
 			<div class="wrap">
@@ -559,6 +494,21 @@
 			{/each}
 		</section>
 
+		<!-- ================= SHOP BY CATEGORY ================= -->
+		<section class="cats wrap" aria-labelledby="cats-h">
+			<div class="sec-head"><h2 id="cats-h">Shop by category</h2><a href="{STORE_PATH}?cat=All" data-sveltekit-noscroll>All products →</a></div>
+			<div class="ctiles">
+				{#each cats.slice(1) as c}
+					{@const lead = catalog.find((p) => p.cat === c && p.img)}
+					<a class="ctile" href="{STORE_PATH}?cat={encodeURIComponent(c)}" data-sveltekit-noscroll>
+						<span class="plate">{#if lead}{@render pic(lead, '', false)}{/if}</span>
+						<span class="ct-name"><span class="u">{navLabel[c] ?? c}</span></span>
+						<span class="ct-n">{catCount(c)} {catCount(c) === 1 ? 'item' : 'items'}</span>
+					</a>
+				{/each}
+			</div>
+		</section>
+
 		<!-- ================= THE COLLECTOR'S VAULT ================= -->
 		{#if collectors.length && load === 'ready'}
 		<section class="vault" id="collect" aria-labelledby="vault-h" data-spy="vault">
@@ -585,16 +535,49 @@
 		<!-- ================= THE CATALOGUE ================= -->
 		<section class="shop wrap" id="shop" aria-labelledby="shop-h" data-spy="shop">
 			<div class="sec-head">
-				<h2 id="shop-h">The Store</h2>
-				{#if load === 'ready'}<span class="upd">{shown.length} {shown.length === 1 ? 'piece' : 'pieces'}{active === 'All' ? '' : ` · ${active}`}</span>{/if}
+				<h2 id="shop-h">{active === 'All' ? 'All products' : (navLabel[active] ?? active)}</h2>
+				{#if narrowed || searching || active !== 'All'}<button class="clear-all" onclick={clearFilters}>Clear filters</button>{/if}
 			</div>
-			{#if cats.length > 2}
-				<div class="filters" role="toolbar" aria-label="Filter the store by category">
-					{#each cats as c}
-						<button class:on={active === c} aria-pressed={active === c} onclick={() => (active = c)}>{c}</button>
-					{/each}
+			<div class="shop-body" class:open={filtersOpen}>
+			<aside class="side" id="shop-filters" aria-label="Filter products">
+				<div class="fgroup">
+					<h3>Category</h3>
+					<ul>
+						{#each cats as c}
+							<li><button class:on={active === c} aria-pressed={active === c} onclick={() => (active = c)}><span>{c === 'All' ? 'All products' : (navLabel[c] ?? c)}</span><i>{catCount(c)}</i></button></li>
+						{/each}
+					</ul>
 				</div>
-			{/if}
+				<div class="fgroup">
+					<h3>Price</h3>
+					<ul>
+						{#each PRICES as b}
+							<li><button class:on={priceBand === b.k} aria-pressed={priceBand === b.k} onclick={() => (priceBand = b.k)}><span>{b.label}</span></button></li>
+						{/each}
+					</ul>
+				</div>
+				<div class="fgroup">
+					<h3>Availability</h3>
+					<label class="check"><input type="checkbox" bind:checked={inStock} /> In stock only</label>
+				</div>
+				<div class="fgroup side-note">
+					<h3>Paying &amp; shipping</h3>
+					<p>Lightning, on-chain or card. Free tracked shipping over $100, out in 2–3 business days. <a href="{STORE_PATH}/help">Store help →</a></p>
+				</div>
+				<button class="btn-sub wide side-done" onclick={() => (filtersOpen = false)}>Show {shown.length} {shown.length === 1 ? 'product' : 'products'}</button>
+			</aside>
+			<div class="results">
+			<div class="toolbar">
+				<button class="ftoggle" aria-expanded={filtersOpen} aria-controls="shop-filters" onclick={() => (filtersOpen = !filtersOpen)}>
+					<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4" /></svg>Filters{#if narrowed || active !== 'All'}<b>•</b>{/if}
+				</button>
+				{#if load === 'ready'}<span class="upd">{shown.length} {shown.length === 1 ? 'product' : 'products'}</span>{/if}
+				<label class="sort"><span>Sort by</span>
+					<select bind:value={sort}>
+						{#each SORTS as o}<option value={o.k}>{o.label}</option>{/each}
+					</select>
+				</label>
+			</div>
 			{#if searching}
 				<div class="srow">
 					<span>{shown.length} result{shown.length === 1 ? '' : 's'} for “{query}”</span>
@@ -620,7 +603,7 @@
 			{:else if shown.length === 0}
 				<div class="empty">
 					<p>Nothing here matches{searching ? ` “${query}”` : ''}.</p>
-					<button class="btn-ghost" onclick={() => { query = ''; active = 'All'; }}>Show everything</button>
+					<button class="btn-ghost" onclick={clearFilters}>Show everything</button>
 				</div>
 			{/if}
 			<div class="grid" hidden={load !== 'ready'}>
@@ -630,6 +613,8 @@
 					</div>
 				{/each}
 			</div>
+			</div>
+			</div>
 		</section>
 
 		<!-- ================= WHY IT'S BUILT THIS WAY ================= -->
@@ -638,10 +623,6 @@
 			<div class="bitem"><span class="bglyph" aria-hidden="true">◇</span><h3>You own the data</h3><p>Every order, customer, and payout lives in our database — not Shopify’s.</p></div>
 			<div class="bitem"><span class="bglyph" aria-hidden="true">◆</span><h3>One backend, two brands</h3><p>Same engine that runs BMAG auctions, skinned for Bitcoin Magazine.</p></div>
 		</section>
-	</main>
-
-	<!-- ================= FOOTER (shared with the magazine) ================= -->
-	<BmFooter {theme} home="/bitcoin-magazine-demo" onsearch={() => (searchOpen = true)} ontheme={toggleTheme} />
 
 	<!-- ================= SEARCH PALETTE ================= -->
 	{#if searchOpen}
@@ -750,6 +731,7 @@
 		</div>
 	{/if}
 </div>
+</BmShell>
 
 {#snippet tags(p: Product)}
 	{#if p.status === 'sold_out'}
@@ -805,23 +787,15 @@
 
 <style>
 	/* tokens, Ink / Paper and the theme wipe: src/lib/bm/tokens.css (shared with the magazine) */
-	:global(html:has(.bm)) { scroll-padding-top: 104px; }
-
-	.bm :global(*) { box-sizing: border-box; }
-	.bm :global(::selection) { background: var(--accent); color: #1a1206; }
-	.bm a { color: inherit; text-decoration: none; }
-	.bm :global(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
-	h1, h2, h3, p, figure, ul { margin: 0; }
+	.store a { color: inherit; text-decoration: none; }
+	h2, h3, p, figure, ul { margin: 0; }
 	ul { list-style: none; padding: 0; }
 	h2, h3 { font-family: var(--serif); font-weight: 500; letter-spacing: -0.012em; }
 	em { font-family: var(--serif); font-style: italic; color: var(--accent-text); font-weight: 400; }
 	button { font-family: inherit; color: inherit; }
-	.show-s { display: none; }
 	.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 	.mono { font-family: var(--mono); }
 	.wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
-	.skip { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 10px 14px; background: var(--accent); color: var(--on-accent) !important; font-weight: 700; border-radius: 6px; transform: translateY(-150%); transition: transform .2s; }
-	.skip:focus { transform: none; }
 
 	.eyebrow { font: 700 10.5px/1.3 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--accent-text); }
 	.u { background-image: linear-gradient(currentColor, currentColor); background-size: 0% 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size .45s var(--ease); padding-bottom: 1px; }
@@ -837,7 +811,7 @@
 	.btn-ghost.sm { padding: 0 14px; font-size: 11.5px; }
 	.icon-btn { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; border: 1px solid var(--line2); background: none; color: var(--fg); cursor: pointer; transition: border-color .2s, color .2s; }
 	.icon-btn:hover { border-color: var(--accent); color: var(--accent-text); }
-	.icon-btn svg, .search-pill svg, .bag-btn svg, .sp-field svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+	.icon-btn svg, .bag-btn svg, .sp-field svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 	kbd { font: 600 10px/1 var(--mono); padding: 3px 5px; border-radius: 4px; border: 1px solid var(--line2); color: var(--muted); background: var(--chip); }
 
 	/* the plate: every product shot is a square on white, so it is multiplied
@@ -860,81 +834,12 @@
 	.card:hover .qhint, .hplate:hover .qhint, .hplate:focus-visible .qhint, .card:has(.tlink:focus-visible) .qhint { opacity: 1; transform: none; }
 	.card:hover .plate img, .hplate:hover img, .fw:hover .plate img { transform: scale(1.045); }
 
-	/* ============================================================
-	   COMPACT BAR
-	   ============================================================ */
-	.bar { position: fixed; top: 0; left: 0; right: 0; z-index: 60; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%); border-bottom: 1px solid var(--line); transform: translateY(-105%); transition: transform .45s var(--ease); }
-	.bar.show { transform: none; }
-	.bar-in { max-width: var(--max); margin: 0 auto; padding: 8px var(--gut); display: flex; align-items: center; gap: 28px; }
-	.bar-logo { display: flex; align-items: center; gap: 12px; flex-shrink: 0; min-height: 40px; }
-	.bar-logo :global(svg) { height: 26px; width: auto; color: var(--fg); }
-	.bar-tag, .mast-tag { font: 700 10px/1 var(--sans); letter-spacing: .36em; text-transform: uppercase; color: var(--accent-text); }
-	.bar-tag { padding-left: 12px; border-left: 1px solid var(--line2); line-height: 18px; }
-	.bar-nav { display: flex; align-items: center; gap: 22px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-	.bar-nav::-webkit-scrollbar { display: none; }
-	.bar-nav a { font: 700 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--fg2); white-space: nowrap; padding: 15px 0 14px; transition: color .2s; }
-	.bar-nav a:hover { color: var(--fg); }
-	.bar-nav a.on { color: var(--fg); box-shadow: inset 0 -2px 0 var(--accent); }
-	.bar-nav .bar-back { font: 500 11.5px/1 var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); padding-right: 22px; border-right: 1px solid var(--line2); }
-	.bar-nav .bar-back:hover { color: var(--accent-text); }
-	.bar-r { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
-	.bar .search-pill { min-width: 230px; }
-	.bar .search-pill span { flex: 1; text-align: left; }
-
-	.search-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; background: var(--chip); border: 1px solid var(--line); color: var(--fg2); border-radius: 999px; padding: 0 10px 0 14px; font: 500 11.5px/1 var(--mono); cursor: pointer; transition: border-color .2s, color .2s; }
-	.search-pill:hover { border-color: var(--accent); color: var(--fg); }
-	.search-pill kbd { background: var(--bg); border-color: var(--line); }
 
 	.bag-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 6px 0 14px; border-radius: 999px; border: 1px solid var(--accent); background: none; color: var(--fg); font: 700 12px/1 var(--sans); letter-spacing: .02em; cursor: pointer; transition: background-color .2s, color .2s; }
 	.bag-btn b { display: grid; place-items: center; min-width: 26px; height: 26px; padding: 0 7px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font: 700 11.5px/1 var(--mono); font-variant-numeric: tabular-nums; }
 	.bag-btn:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 	.bag-btn.pulse b { animation: pop .5s var(--ease); }
 	@keyframes pop { 40% { transform: scale(1.35); } }
-
-	/* ============================================================
-	   UTILITY STRIP + MASTHEAD + CATEGORY NAV
-	   ============================================================ */
-	.util { max-width: var(--max); margin: 0 auto; padding: 8px var(--gut); display: flex; align-items: center; gap: 24px; font: 500 11.5px/1 var(--mono); color: var(--fg2); border-bottom: 1px solid var(--line); }
-	.util-l { display: flex; align-items: center; gap: 12px; white-space: nowrap; }
-	.util-l b { color: var(--fg); font-weight: 600; font-variant-numeric: tabular-nums; }
-	.back { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: var(--fg); font-weight: 600; transition: color .2s; }
-	.back > span:first-child { transition: transform .3s var(--ease); }
-	.back:hover { color: var(--accent-text); }
-	.back:hover > span:first-child { transform: translateX(-3px); }
-	.sep { width: 1px; height: 12px; background: var(--line2); }
-	.util-tape { display: flex; gap: 22px; margin: 0 auto; white-space: nowrap; overflow: hidden; }
-	.tk { display: inline-flex; gap: 7px; align-items: baseline; }
-	.tk i { font-style: normal; color: var(--muted); }
-	.tk b { color: var(--fg); font-weight: 600; }
-	.util-r { display: flex; align-items: center; gap: 10px; margin-left: auto; }
-	.theme-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; background: none; border: none; color: var(--fg2); font: 500 11.5px/1 var(--mono); cursor: pointer; padding: 0 4px; }
-	.tg { position: relative; width: 30px; height: 17px; border-radius: 99px; background: var(--chip); border: 1px solid var(--line2); }
-	.tg i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--fg); transition: transform .35s cubic-bezier(.3,1.4,.5,1); }
-	.theme-btn[aria-pressed='true'] .tg i { transform: translateX(13px); background: var(--accent); }
-
-	.mast { max-width: var(--max); margin: 0 auto; padding: 30px var(--gut) 24px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; }
-	.mast-logo { display: flex; flex-direction: column; align-items: center; gap: 14px; }
-	.mast-logo :global(svg) { width: clamp(240px, 36vw, 500px); height: auto; color: var(--fg); animation: wipe 1.1s cubic-bezier(.7,0,.2,1) both .05s; }
-	@keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
-	.mast-tag { display: flex; align-items: center; gap: 14px; font-size: 11px; letter-spacing: .5em; padding-left: .5em; animation: rise .8s var(--ease) both .55s; }
-	.mast-tag i { width: clamp(24px, 6vw, 72px); height: 1px; background: var(--line2); }
-	.mast-tag i:last-child { margin-left: -.5em; }
-	.mast-flank { display: flex; flex-direction: column; gap: 8px; font: 500 11px/1.2 var(--mono); color: var(--muted); animation: rise .8s var(--ease) both .5s; }
-	.mast-flank.r { align-items: flex-end; text-align: right; }
-	.mast-flank a { color: var(--fg2); transition: color .2s; }
-	.mast-flank a:hover { color: var(--accent-text); }
-	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
-	@keyframes up { from { transform: translateY(105%); } }
-
-	.secnav { max-width: var(--max); margin: 0 auto; padding: 0 var(--gut); }
-	.secnav-in { display: flex; justify-content: center; gap: clamp(18px, 2.6vw, 40px); border-top: 1px solid var(--fg); border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; animation: rule 1s var(--ease) both .3s; }
-	.secnav-in::-webkit-scrollbar { display: none; }
-	.secnav-in.bare { border-bottom: none; }
-	@keyframes rule { from { clip-path: inset(0 50% 0 50%); } to { clip-path: inset(0 0 0 0); } }
-	.secnav-in a { position: relative; font: 700 11.5px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--fg2); white-space: nowrap; padding: 16px 0 15px; transition: color .2s; }
-	.secnav-in a::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform: scaleX(0); transition: transform .3s var(--ease); }
-	.secnav-in a:hover, .secnav-in a.on { color: var(--fg); }
-	.secnav-in a:hover::after, .secnav-in a.on::after { transform: scaleX(1); }
 
 	/* ============================================================
 	   THE FEATURE
@@ -974,7 +879,7 @@
 	.dot span { display: block; width: 100%; height: 3px; border-radius: 3px; background: var(--line2); overflow: hidden; }
 	.dot i { display: block; width: 0; height: 100%; background: var(--accent); }
 	.dot.on i { animation: fill 7s linear forwards; }
-	.hero:hover .dot.on i, .hero:focus-within .dot.on i, .bm:has(.sp, :global(.drawer), .qv) .dot.on i { animation-play-state: paused; }
+	.hero:hover .dot.on i, .hero:focus-within .dot.on i, .store:has(.sp, :global(.drawer), .qv) .dot.on i { animation-play-state: paused; }
 	@keyframes fill { to { width: 100%; } }
 	.hcount { white-space: nowrap; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 	.harrows { display: flex; gap: 8px; margin-left: auto; }
@@ -1001,15 +906,41 @@
 	.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--fg); padding-bottom: 12px; }
 	.sec-head h2 { font: 500 clamp(34px, 3.4vw, 48px)/1 var(--serif); letter-spacing: -0.02em; }
 	.upd { font: 500 11px/1 var(--mono); color: var(--muted); white-space: nowrap; }
-	.filters { display: flex; gap: 6px; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
-	.filters::-webkit-scrollbar { display: none; }
-	.filters button { min-height: 40px; background: none; border: 1px solid transparent; color: var(--fg2); padding: 0 14px; border-radius: 999px; font: 700 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; transition: color .2s, background-color .2s, border-color .2s; }
-	.filters button:hover { color: var(--fg); border-color: var(--line2); }
-	.filters button.on { background: var(--fg); color: var(--bg); }
 	.srow { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 0 0; font: 500 12px/1.3 var(--mono); color: var(--fg2); }
 	.empty { display: flex; flex-direction: column; align-items: center; gap: 18px; margin-top: 28px; padding: 56px 20px; text-align: center; border: 1px dashed var(--line2); border-radius: 12px; }
 	.empty p { font: 400 22px/1.3 var(--serif); color: var(--fg2); }
-	.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(24px, 3vw, 44px) clamp(14px, 1.8vw, 24px); margin-top: 28px; }
+	.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 3vw, 44px) clamp(14px, 1.8vw, 24px); margin-top: 24px; }
+
+	/* the catalogue: a filter sidebar, a toolbar (count, sort), the grid */
+	.shop-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: clamp(24px, 3vw, 48px); margin-top: 24px; align-items: start; }
+	.side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 26px; }
+	.fgroup h3 { font: 700 10.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+	.fgroup ul { display: flex; flex-direction: column; }
+	.fgroup li button { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 36px; padding: 0 10px; margin-left: -10px; border: 0; border-radius: 6px; background: none; color: var(--fg2); font: 500 14px/1.2 var(--sans); text-align: left; cursor: pointer; transition: background-color .15s, color .15s; }
+	.fgroup li button:hover { color: var(--fg); background: var(--chip); }
+	.fgroup li button.on { color: var(--fg); font-weight: 700; box-shadow: inset 2px 0 0 var(--accent); border-radius: 0 6px 6px 0; }
+	.fgroup li button i { font: 500 11.5px/1 var(--mono); font-style: normal; color: var(--muted); }
+	.check { display: flex; align-items: center; gap: 10px; min-height: 36px; font: 500 14px/1.2 var(--sans); color: var(--fg2); cursor: pointer; }
+	.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+	.side-note p { font: 400 13px/1.55 var(--sans); color: var(--fg2); }
+	.side-note a { color: var(--accent-text); white-space: nowrap; }
+	.toolbar { display: flex; align-items: center; gap: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+	.toolbar .upd { margin-right: auto; }
+	.ftoggle, .side-done { display: none; }
+	.sort { display: inline-flex; align-items: center; gap: 10px; font: 500 12px/1 var(--sans); color: var(--muted); }
+	.sort select { height: 38px; padding: 0 32px 0 12px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--fg); font: 600 13px/1 var(--sans); appearance: none; -webkit-appearance: none; cursor: pointer; }
+	.sort select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+	.clear-all { background: none; border: 0; color: var(--accent-text); font: 700 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; padding: 8px 0; }
+
+	/* shop by category */
+	.cats { padding-top: clamp(40px, 5vw, 72px); padding-bottom: clamp(48px, 6vw, 88px); }
+	.ctiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(12px, 1.6vw, 22px); margin-top: 24px; }
+	.ctile { display: flex; flex-direction: column; gap: 6px; }
+	.ctile .plate { margin-bottom: 8px; }
+	.ctile:hover .plate img { transform: scale(1.045); }
+	.ctile:hover .u, .ctile:focus-visible .u { background-size: 100% 1px; }
+	.ct-name { font: 500 20px/1.15 var(--serif); }
+	.ct-n { font: 500 11px/1 var(--mono); color: var(--muted); }
 	.cell { min-width: 0; }
 
 	.card { display: flex; flex-direction: column; gap: 14px; height: 100%; cursor: pointer; }
@@ -1053,8 +984,8 @@
 	.bitem p { font: 400 17px/1.5 var(--serif); color: var(--fg2); max-width: 34ch; }
 
 	/* scroll reveal — content is visible without JS */
-	.bm.js :global([data-reveal]) { opacity: 0; transform: translateY(28px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
-	.bm.js :global([data-reveal].in) { opacity: 1; transform: none; }
+	.store.js :global([data-reveal]) { opacity: 0; transform: translateY(28px); transition: opacity .9s var(--ease), transform .9s var(--ease); }
+	.store.js :global([data-reveal].in) { opacity: 1; transform: none; }
 
 	/* ============================================================
 	   SEARCH PALETTE
@@ -1121,22 +1052,12 @@
 	   RESPONSIVE
 	   ============================================================ */
 	@media (max-width: 1240px) {
-		.util-tape .tk:nth-child(2) { display: none; }
-		.bar-in { flex-wrap: wrap; row-gap: 0; padding-bottom: 0; }
-		.bar-nav { order: 3; flex-basis: 100%; gap: 20px; mask-image: linear-gradient(90deg, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 28px; }
-		.bar-r { margin-left: auto; }
-		.grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-	}
-	@media (max-width: 1080px) {
-		.bm { --gut: 24px; }
-		.util-tape { display: none; }
-		.mast-flank { font-size: 10.5px; }
+		.ctiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 	}
 	@media (max-width: 900px) {
-		.mast { grid-template-columns: 1fr; }
-		.mast-flank { display: none; }
 		.hslide { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 28px; }
 		.feat { grid-template-columns: 1fr; }
+		.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 		.fw, .fw:first-child { border-left: none; border-top: 1px solid var(--line); padding: 14px 0; min-height: 64px; }
 		.fw:first-child { border-top: none; }
 		.fplate { width: 56px; }
@@ -1147,35 +1068,36 @@
 		.bitem p { max-width: none; }
 	}
 	@media (max-width: 760px) {
-		.bm { --gut: 16px; }
-		:global(html:has(.bm)) { scroll-padding-top: 108px; }
-		.hide-s { display: none; }
-		.show-s { display: initial; }
-		.util { gap: 8px; }
-		.util-r { gap: 6px; }
-		.search-pill { width: 40px; padding: 0; justify-content: center; }
-		.search-pill span, .search-pill kbd { display: none; }
-		.bar .search-pill { min-width: 0; }
-		.theme-btn { padding: 0 6px; }
 		.bag-btn { padding-left: 12px; gap: 6px; }
 		.bag-btn > span { display: none; }
-		.bar-in { gap: 12px; }
-		.bar-logo :global(svg) { height: 22px; }
-		.mast { padding: 24px var(--gut) 20px; }
-		.mast-logo { gap: 12px; }
-		.mast-logo :global(svg) { width: min(74vw, 360px); }
-		.secnav-in { justify-content: flex-start; gap: 22px; padding-right: 36px; mask-image: linear-gradient(90deg, #000 85%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); }
 		.hslide { grid-template-columns: 1fr; gap: 22px; align-items: start; }
 		.hfig { order: -1; max-width: min(72vw, 300px); }
 		.hsub { margin-bottom: 22px; }
 		.hcta .btn-sub { padding: 15px 24px; }
 		.vgrid, .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 12px; }
+		/* phone: the sidebar folds away; category chips sit over the grid instead */
+		.shop-body { grid-template-columns: minmax(0, 1fr); margin-top: 8px; }
+		.side { display: none; position: static; order: 2; padding: 18px 16px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg2); }
+		.shop-body.open .side { display: flex; }
+		.results { order: 1; }
+		.shop-body.open { gap: 16px; }
+		.shop-body.open .results { order: 0; }
+		.shop-body.open .grid { display: none; }
+		.side-done { display: inline-flex; }
+		.ftoggle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line2); background: none; color: var(--fg); font: 700 12.5px/1 var(--sans); cursor: pointer; }
+		.ftoggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+		.ftoggle b { color: var(--accent-text); }
+		.ftoggle[aria-expanded='true'] { border-color: var(--accent); }
+		.toolbar { gap: 10px; }
+		.toolbar .upd { order: 3; flex-basis: 100%; margin-top: 4px; }
+		.sort span { display: none; }
+		.ctiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+		.ct-name { font-size: 17px; }
 		.card { gap: 12px; }
 		.card h3, .card.big h3 { font-size: 17px; }
 		.cblurb { display: none; }
 		.ptag { top: 8px; left: 8px; max-width: calc(100% - 16px); font-size: 8.5px; letter-spacing: .06em; padding: 4px 5px 3px; }
 		.add { padding: 0 12px; }
-		.filters { margin: 0 calc(var(--gut) * -1); padding-left: var(--gut); padding-right: var(--gut); }
 		.bitem h3 { font-size: 23px; }
 		.sp { top: 8px; }
 		.sp-foot { display: none; }
@@ -1187,16 +1109,11 @@
 		.qv-price { margin-top: 0; }
 	}
 	@media (max-width: 400px) {
-		.bar-in { gap: 8px; }
-		.bar-logo { gap: 10px; }
-		.bar-logo :global(svg) { height: 20px; }
-		.bar-tag { padding-left: 10px; letter-spacing: .24em; }
-		.bar-r { gap: 6px; }
 		.dot { width: 40px; }
 		.hctl { gap: 10px; }
 	}
 	@media (max-width: 360px) {
-		.bar-tag, .hcount { display: none; }
+		.hcount { display: none; }
 		.hh { font-size: 36px; }
 		.cprice { font-size: 12.5px; }
 		.sp-px { display: none; }
@@ -1216,8 +1133,8 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.bm *, .bm *::before, .bm *::after { animation: none !important; }
-		.bm.js :global([data-reveal]) { opacity: 1; transform: none; transition: none; }
+		.store *, .store *::before, .store *::after { animation: none !important; }
+		.store.js :global([data-reveal]) { opacity: 1; transform: none; transition: none; }
 		.hslide, .hslide.on { transition: none; }
 		.plate img, .u { transition: none; }
 	}

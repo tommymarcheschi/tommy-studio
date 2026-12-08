@@ -70,7 +70,6 @@
 	let searchOpen = $state(false);
 	let q = $state('');
 	let hit = $state(0);
-	let field = $state<HTMLInputElement>();
 	type Hit = { group: string; label: string; sub: string; href: string };
 	const hits = $derived.by<Hit[]>(() => {
 		const t = q.trim().toLowerCase();
@@ -86,11 +85,9 @@
 		return [...secs, ...orders, ...prods, ...people];
 	});
 	$effect(() => { void q; hit = 0; });
-	async function openSearch() {
+	function openSearch() {
 		searchOpen = true;
 		q = '';
-		await Promise.resolve();
-		field?.focus();
 	}
 	function go(h: Hit) {
 		searchOpen = false;
@@ -195,7 +192,7 @@
 	<Panel bind:open={searchOpen} guard={false} kind="sheet" size="md" label="Search the admin">
 		<div class="sp">
 			<label class="sp-f"><Icon name="search" /><span class="vh">Search</span>
-				<input bind:this={field} bind:value={q} placeholder="Orders, tracking, people, products" onkeydown={searchKey} autocomplete="off" spellcheck="false" />
+				<input data-autofocus bind:value={q} placeholder="Orders, tracking, people, products" onkeydown={searchKey} autocomplete="off" spellcheck="false" />
 			</label>
 			<ul class="sp-r" role="listbox" aria-label="Results">
 				{#each hits as h, i}

@@ -1,7 +1,7 @@
 /* ============================================================
    Bitcoin Magazine store (concept demo) — the shared catalogue.
-   Both the store grid (/bitcoin-magazine-store-demo) and the product
-   pages (/bitcoin-magazine-store-demo/p/[slug]) read from here, and
+   Both the store grid (/bitcoin-magazine-demo/store) and the product
+   pages (/bitcoin-magazine-demo/store/p/[slug]) read from here, and
    both write the same saved bag. Products and prices are real items
    from the live store, used only to populate the layout. No checkout.
    ============================================================ */
@@ -83,7 +83,7 @@ const catalogRaw: Raw[] = [
 	{ title: 'A Progressive’s Case For Bitcoin', price: '$14.99', cat: 'Books', img: '/bmag/products/p23.webp' },
 	{ title: 'The Bitcoin-Dollar', price: '$15.99', cat: 'Books', img: '/bmag/products/p37.webp' },
 	{ title: 'FAKEGENESIS (2022) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p24.webp', tag: '#/256 · Limited' },
-	{ title: 'WORLD•LOVE•BITCOIN•PEACE Print', price: '$256', cat: 'Prints', img: '/bmag/products/p29.webp', tag: '#/69 · Limited' },
+	{ title: 'WORLD•LOVE•BITCOIN•PEACE Print', price: '$256', cat: 'Prints', img: '/bmag/products/p29.webp', tag: '#/69 · Limited', status: 'sold_out' },
 	{ title: 'Magic Lantern Show (2024) Print', price: '$256', cat: 'Prints', img: '/bmag/products/p30.webp', tag: '#/256 · Limited' },
 	{ title: 'Fiat Land by Marcus Connor', price: '$121', cat: 'Prints', img: '/bmag/products/p19.webp', tag: 'Art print' },
 	{ title: 'Blockstream Jade Plus', price: '$169', cat: 'Hardware', img: '/bmag/products/p18.webp', tag: 'Hardware wallet' },
@@ -98,7 +98,8 @@ const withIds = (list: Raw[]): Product[] => list.map((p) => ({ ...p, id: slugify
 export const demo = { catalog: withIds(catalogRaw), collectors: withIds(collectorsRaw) };
 export const allProducts: Product[] = [...demo.catalog, ...demo.collectors];
 
-export const STORE_PATH = '/bitcoin-magazine-store-demo';
+/** the store is part of the magazine's site: same address, same nav ("Shop") */
+export const STORE_PATH = '/bitcoin-magazine-demo/store';
 export const productHref = (p: { slug?: string }) => `${STORE_PATH}/p/${p.slug}`;
 export const findProduct = (slug: string) => allProducts.find((p) => p.slug === slug);
 /** Where every "Subscribe" button leads: the annual print subscription. */
