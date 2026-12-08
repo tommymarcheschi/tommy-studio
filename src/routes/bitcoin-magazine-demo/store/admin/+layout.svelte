@@ -3,6 +3,6 @@
 	let { children } = $props();
 </script>
 
-<svelte:head><title>Store admin — Bitcoin Magazine</title></svelte:head>
+<svelte:head><title>Admin — Bitcoin Magazine</title></svelte:head>
 
 <AdminShell>{@render children()}</AdminShell>

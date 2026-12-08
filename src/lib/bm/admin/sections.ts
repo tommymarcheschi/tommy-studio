@@ -1,5 +1,6 @@
 /* ============================================================
-   Bitcoin Magazine store admin — the one list of sections.
+   Bitcoin Magazine admin — the one list of sections: the store's,
+   and the newsroom's Post to X.
    The sidebar, the phone drawer, the search and the Home page
    all read this, so a section is added in one place. URLs are
    flat (/admin/<key>); groups exist only in the nav, and only
@@ -8,7 +9,7 @@
    ============================================================ */
 import { ADMIN_PATH } from './store.svelte';
 
-export type Icon = 'home' | 'orders' | 'box' | 'tag' | 'stack' | 'people' | 'mail' | 'ticket' | 'chart';
+export type Icon = 'home' | 'orders' | 'box' | 'tag' | 'stack' | 'people' | 'mail' | 'ticket' | 'chart' | 'send';
 export interface AdminSection {
 	key: string;
 	label: string;
@@ -23,6 +24,7 @@ export const SECTIONS: AdminSection[] = [
 	{ key: 'orders', label: 'Orders', icon: 'orders', what: 'Every order, its payment and its timeline' },
 	{ key: 'shipping', label: 'Shipping', icon: 'box', what: 'Boxes to label, problems to settle, parcels in transit' },
 	{ key: 'analytics', label: 'Analytics', icon: 'chart', what: 'Sales over time, by category and by payment rail' },
+	{ key: 'social', label: 'Post to X', icon: 'send', what: 'Share a story to @BitcoinMagazine, schedule it, and see what was sent' },
 	{ key: 'products', label: 'Products', icon: 'tag', group: 'Catalog', what: 'Issues, books, prints, hardware and the Vault' },
 	{ key: 'collections', label: 'Collections', icon: 'stack', group: 'Catalog', what: 'The shelves the store is organised by' },
 	{ key: 'customers', label: 'Customers', icon: 'people', group: 'Customers', what: 'Buyers, collectors and their orders' },

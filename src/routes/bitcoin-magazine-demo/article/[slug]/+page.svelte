@@ -16,6 +16,7 @@
 	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
 	import MagCover from '$lib/bm/MagCover.svelte';
 	import TopicChips from '$lib/bm/TopicChips.svelte';
+	import Sponsored from '$lib/bm/Sponsored.svelte';
 	import { authorHref, isDesk } from '$lib/bm/cms';
 	import { articleHref, sectionHref } from '$lib/data/bm-articles';
 	import { page } from '$app/state';
@@ -112,6 +113,20 @@
 						<span>Filed under <a href={sectionHref(a.cat)}><span class="u">{a.cat}</span></a></span>
 						<a class="btn-ghost" href="/bitcoin-magazine-demo">Back to the front page <span aria-hidden="true">→</span></a>
 					</p>
+					<!-- the one ad on an article: after the text, never inside it (ads.ts: article-partner) -->
+					<div class="partner">
+						<Sponsored
+							id="article-partner"
+							shape="card"
+							label="Partner content"
+							partner="Bitcoin Magazine Pro"
+							mark="PRO"
+							title="Follow the story in the data: the on-chain charts behind today’s market"
+							dek="ETF flows, treasury holdings and miner revenue, updated daily, from Bitcoin Magazine’s research desk."
+							href="https://www.bitcoinmagazinepro.com/"
+							cta="See the charts"
+						/>
+					</div>
 				</div>
 			</div>
 		</article>
@@ -186,6 +201,7 @@
 	.end .mark { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font: 700 14px/1 var(--sans); }
 	.end a:not(.btn-ghost) { color: var(--accent-text); font-weight: 700; }
 	.end .btn-ghost { margin-left: auto; color: var(--fg); }
+	.prose .partner { margin-top: 2.4em; }
 
 	/* read next */
 	.next { display: block; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--bg2); padding: clamp(32px, 5vw, 64px) 0; margin-bottom: clamp(48px, 6vw, 80px); transition: background-color .3s ease; }

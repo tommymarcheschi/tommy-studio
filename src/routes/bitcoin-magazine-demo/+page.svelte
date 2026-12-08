@@ -4,8 +4,15 @@
 	   A daily newspaper first, a showpiece second:
 	   • Masthead dated in blocks, collapses to a compact bar.
 	   • Broadsheet front: lead + live market module + top stories.
-	   • THE CHAIN — live blocks & halving clock (Bitcoin-native).
+	   • BMTV — the first thing below the fold: the show playing,
+	     9:30 ET / 8:30 CT, its presenting sponsor and partner seats.
+	   • THE CHAIN — live blocks & halving clock (Bitcoin-native),
+	     the market dashboard "presented by Cash App".
 	   • Filterable Latest river w/ sticky markets aside.
+	   • On X — @BitcoinMagazine in the paper's own type.
+	   • Ads only where ads.ts says, labelled, never in the nav:
+	     a sponsored story in Latest, a 300 × 250 beside it, one
+	     billboard between Opinion and the section fronts.
 	   • ⌘K / "/" search, Paper ⇄ Ink themes, reduced-motion safe.
 	   Static mock data (src/lib/bm/data.ts) mirrors the CMS shape.
 	   ============================================================ */
@@ -33,6 +40,15 @@
 	import { goto } from '$app/navigation';
 	import { articleHref, sectionHref, BMTV_PATH, findArticle, slugify } from '$lib/data/bm-articles';
 	import MagCover from '$lib/bm/MagCover.svelte';
+	import BmtvBand from '$lib/bm/BmtvBand.svelte';
+	import XFeed from '$lib/bm/XFeed.svelte';
+	import AdSlot from '$lib/bm/AdSlot.svelte';
+	import Sponsored from '$lib/bm/Sponsored.svelte';
+	import Placement from '$lib/bm/Placement.svelte';
+	import SampleLogo from '$lib/bm/SampleLogo.svelte';
+	import AdMapBar from '$lib/bm/AdMapBar.svelte';
+	import { bmtvStatus, BMTV_TIME } from '$lib/bm/bmtv';
+	import { SAMPLE_PARTNERS } from '$lib/bm/ads';
 	import { SUBSCRIBE_HREF, STORE_PATH } from '$lib/data/bm-store';
 
 	let reduced = false;
@@ -57,6 +73,10 @@
 	const hvProgress = $derived((tip - HALVING_FROM) / (HALVING_TO - HALVING_FROM));
 	const hvEta = $derived(monthYear(blocksAhead(hvLeft, at)));
 	const upNext = shows.filter((sh) => !sh.live).slice(0, 2);
+	// BMTV is on air 9:30–noon ET on weekdays; every "On air" on the page reads this
+	const tv = $derived(bmtvStatus(live.now));
+	const onAir = $derived(tv.live);
+	const nextLive = $derived(tv.when === 'Today' ? 'today' : tv.when === 'Tomorrow' ? 'tomorrow' : tv.when);
 
 	// ---------- theme (Ink default, Paper optional, remembered) ----------
 	let theme = $state<'ink' | 'paper'>('ink');
@@ -99,6 +119,10 @@
 	let flashId = $state<string | null>(null);
 	const filtered = $derived(filter === 'All' ? stream : stream.filter((s) => s.cat === filter));
 	const visible = $derived(expanded ? filtered : filtered.slice(0, 7));
+	// one sponsored story, fourth in the unfiltered feed (ads.ts: home-native); j / k skip it
+	type Row = Story & { ad?: true };
+	const AD_ROW: Row = { ...river[0], id: 'ad-native', ad: true };
+	const rows = $derived<Row[]>(filter === 'All' && visible.length > 3 ? [...visible.slice(0, 3), AD_ROW, ...visible.slice(3)] : visible);
 
 	function showQueued() {
 		stream = [...queued, ...stream];
@@ -305,7 +329,7 @@
 		<h1 class="mast-logo"><BmLogo /><span class="sr">Bitcoin Magazine</span></h1>
 		<div class="mast-flank r">
 			<a href="#print">Today’s print edition →</a>
-			<a href={BMTV_PATH}><i class="onair"></i>BMTV is live</a>
+			{#if onAir}<a href={BMTV_PATH}><i class="onair"></i>BMTV is live</a>{:else}<a href="#bmtv">BMTV · weekdays {BMTV_TIME.et}</a>{/if}
 		</div>
 	</header>
 
@@ -356,10 +380,13 @@
 
 			<aside class="rail" aria-label="Markets and most read">
 				<div class="tvw">
-					<a class="tvw-screen" href={BMTV_PATH} aria-label="Watch The Open, live now on Bitcoin Magazine TV">
+					<a class="tvw-screen" href={onAir ? BMTV_PATH : '#bmtv'} aria-label={onAir ? 'Watch The Open, live now on Bitcoin Magazine TV' : 'BMTV: live every weekday at 9:30 AM ET. Watch the latest episode'}>
 						<img src="/b27/b25-ross.webp" alt="" width="750" height="938" />
 						<span class="tvw-scrim"></span>
-						<span class="tvw-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></span>
+						<span class="tvw-top">
+							{#if onAir}<span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span>
+							{:else}<span class="onair-tag off">Next live {nextLive}</span><span class="mono">9:30 ET · 8:30 CT</span>{/if}
+						</span>
 						<span class="tvw-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
 						<span class="tvw-bot">
 							<span class="eyebrow">Bitcoin Magazine TV</span>
@@ -406,14 +433,21 @@
 			</div>
 		</section>
 
+		<!-- ================= BMTV: the first thing below the fold ================= -->
+		<BmtvBand />
+
 		<!-- ================= THE CHAIN ================= -->
 		<section class="chainband" id="chain" aria-label="Live Bitcoin network">
 			<div class="wrap">
 				<BlockStrip />
 
 				<div class="chain-data">
+					<div class="md-head">
+						<p class="md-k"><span class="eyebrow">Market dashboard</span><span class="md-live"><i></i>Live · updated {clockLabel(live.updated)}</span></p>
+						<Placement id="market-data" inline><CashApp size="lg" /></Placement>
+					</div>
 					<div class="card mk">
-						<PriceChart />
+						<PriceChart credit={false} />
 					</div>
 					<div class="chain-side">
 						<div class="hv">
@@ -463,8 +497,20 @@
 				{/if}
 				<p class="sr" aria-live="polite">{queued.length ? `${queued.length} new story available` : ''}</p>
 				<ol class="river">
-					{#each visible as s (s.id)}
-						<li class="ri" id="story-{s.id}" class:flash={flashId === s.id} animate:flip={{ duration: 420 }} in:fade={{ duration: 260 }}>
+					{#each rows as s (s.id)}
+						<li class="ri" class:ad={s.ad} id="story-{s.id}" class:flash={flashId === s.id} animate:flip={{ duration: 420 }} in:fade={{ duration: 260 }}>
+							{#if s.ad}
+								<Sponsored
+									id="home-native"
+									shape="river"
+									partner="Bitcoin for Corporations"
+									mark="BFC"
+									title="The corporate bitcoin playbook: how companies buy it, hold it and report it"
+									dek="A guide for finance teams, from treasury policy to custody and accounting, by BTC Inc.’s corporate program."
+									href="https://bitcoinforcorporations.com/"
+									cta="Read the playbook"
+								/>
+							{:else}
 							<a href={articleHref(s.title)} class:has-img={!!s.img}>
 								<span class="ri-time">{ago(s.ago).replace(' ago', '')}</span>
 								<div class="ri-body">
@@ -481,6 +527,7 @@
 									<div class="ri-img"><img use:fadeIn class="fi" src={s.img} alt="" loading="lazy" width="900" height="900" /></div>
 								{/if}
 							</a>
+							{/if}
 						</li>
 					{/each}
 				</ol>
@@ -492,10 +539,10 @@
 				{/if}
 			</div>
 
-			<aside class="side" aria-label="Markets snapshot and newsletter">
+			<aside class="side" aria-label="Markets snapshot and an advertisement">
 				<div class="side-in">
 					<div class="card">
-						<div class="card-h"><h2 class="eyebrow">Markets</h2><CashApp label="Presented by" /></div>
+						<div class="card-h"><h2 class="eyebrow">Markets</h2><Placement id="market-data" inline><CashApp label="Presented by" size="md" /></Placement></div>
 						<table class="mkt">
 							<tbody>
 								{#each markets as m}
@@ -509,45 +556,13 @@
 							</tbody>
 						</table>
 					</div>
-					<a class="card tv-mini" href={BMTV_PATH}>
-						<span class="tv-mini-h"><span class="eyebrow">Bitcoin Magazine TV</span><span class="onair-tag sm"><i></i>On air</span></span>
-						<p><b>The Open</b> is live — markets, macro and the builders, every weekday.</p>
-						<span class="btn-sub wide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Watch BMTV</span>
-					</a>
+					<AdSlot id="home-rail" size="box" />
 				</div>
 			</aside>
 		</section>
 
-		<!-- ================= BMTV ================= -->
-		<section class="tv" id="bmtv" aria-labelledby="tv-h" data-reveal data-spy="bmtv">
-			<div class="wrap tv-grid">
-				<a class="player" href={BMTV_PATH} aria-label="Watch The Open, live now on Bitcoin Magazine TV">
-					<img use:fadeIn class="fi" src="/b27/b25-ross.webp" alt="" loading="lazy" width="750" height="938" />
-					<div class="pl-scrim"></div>
-					<div class="pl-top"><span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span></div>
-					<span class="pl-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
-					<div class="pl-bot">
-						<span class="eyebrow">Bitcoin Magazine TV</span>
-						<p class="pl-title">The Open</p>
-						<div class="pl-prog"><i></i></div>
-						<span class="mono dim">9:30 AM ET · Markets & macro, live</span>
-					</div>
-				</a>
-				<div class="tv-side">
-					<h2 id="tv-h">Live, Bitcoin-native coverage. <em>Every weekday.</em></h2>
-					<p>Markets, macro and the builders moving the space — streamed daily and syndicated everywhere. One newsroom, on air.</p>
-					<ol class="sched">
-						{#each shows as sh}
-							<li class:now={sh.live}>
-								<span class="mono">{sh.time}</span>
-								<span class="sched-t"><b>{sh.title}</b><span>{sh.note}</span></span>
-								{#if sh.live}<span class="onair-tag sm"><i></i>Now</span>{/if}
-							</li>
-						{/each}
-					</ol>
-				</div>
-			</div>
-		</section>
+		<!-- ================= ON X: @BitcoinMagazine, in the paper's own type ================= -->
+		<div class="wrap xwrap" data-reveal><XFeed /></div>
 
 		<!-- ================= OPINION ================= -->
 		<section class="voices wrap" id="opinion" aria-labelledby="op-h" data-reveal data-spy="opinion">
@@ -565,6 +580,9 @@
 				{/each}
 			</div>
 		</section>
+
+		<!-- ================= BILLBOARD: one display ad, a row of its own ================= -->
+		<div class="wrap bboard"><AdSlot id="home-billboard" size="billboard" /></div>
 
 		<!-- ================= SECTION FRONTS ================= -->
 		<section class="fronts wrap" aria-label="Sections" data-reveal>
@@ -657,6 +675,7 @@
 				<div class="mail-bar"><i></i><i></i><i></i><span>The Bitcoin Brief — {shortDate(at)}</span></div>
 				<div class="mail-body">
 					<div class="mail-logo"><BmLogo /></div>
+					<Placement id="brief-sponsor"><p class="mail-by">Presented by <SampleLogo p={SAMPLE_PARTNERS[0]} size="sm" /></p></Placement>
 					<p class="mail-k">Good morning. Block {fmt(tip)}.</p>
 					<p class="mail-px">BTC <b>${fmt(price)}</b> <em>{pct(live.change24)}</em></p>
 					<ol>
@@ -670,6 +689,7 @@
 	<!-- ================= FOOTER ================= -->
 	<BmFooter {theme} onsearch={() => (searchOpen = true)} ontheme={toggleTheme} />
 	<SignInNote bind:open={signIn} />
+	<AdMapBar />
 </div>
 
 <style>
@@ -710,7 +730,6 @@
 
 	.btn-sub { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--accent); color: var(--on-accent) !important; border: none; border-radius: 999px; padding: 9px 18px; font: 700 12.5px/1 var(--sans); letter-spacing: .02em; cursor: pointer; transition: transform .2s var(--ease), box-shadow .2s, filter .2s; white-space: nowrap; }
 	.btn-sub:hover { transform: translateY(-1px); box-shadow: 0 10px 26px -10px var(--accent); filter: brightness(1.06); }
-	.btn-sub.wide { width: 100%; padding: 12px; }
 	.btn-sub.big { padding: 16px 28px; font-size: 14px; }
 	.btn-ghost { display: inline-flex; align-items: center; padding: 12px 20px; border-radius: 999px; border: 1px solid var(--line2); font: 700 12.5px/1 var(--sans); transition: border-color .2s, color .2s; }
 	.btn-ghost:hover { border-color: var(--accent); color: var(--accent-text); }
@@ -912,43 +931,25 @@
 	.mkt td { text-align: right; font-size: 12.5px; font-variant-numeric: tabular-nums; padding: 10px 0 10px 8px; }
 	.mkt .chg { color: var(--up); font-weight: 600; width: 62px; }
 	.mkt .chg.neg { color: var(--down); }
-	.tv-mini { display: flex; flex-direction: column; gap: 14px; background: linear-gradient(160deg, color-mix(in srgb, var(--down) 12%, var(--card)), var(--card) 60%); transition: border-color .2s, background-color .4s ease; }
-	.tv-mini:hover { border-color: var(--accent); }
-	.tv-mini-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-	.tv-mini p { font: 400 17px/1.35 var(--serif); color: var(--fg); }
-	.tv-mini p b { font-weight: 500; font-style: italic; }
-	.tv-mini .btn-sub svg { width: 13px; height: 13px; fill: currentColor; }
+	.side-in > :global(.plc) { align-self: center; }
 
-	/* ============================================================
-	   BMTV — always a dark studio, even on Paper
-	   ============================================================ */
-	.tv { background: #070708; color: #f3eee5; padding: 80px 0; --fg: #f3eee5; --fg2: #b8b3aa; --muted: #8a867f; --line: #222226; --line2: #333338; --accent-text: #f7931a; --chip: rgba(255,255,255,.06); }
-	.tv-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 56px; align-items: center; }
-	.player { position: relative; aspect-ratio: 16 / 10; border-radius: 10px; overflow: hidden; display: block; isolation: isolate; box-shadow: 0 40px 100px -40px rgba(247,147,26,.25); }
-	.player img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; transition: transform 1.2s var(--ease); z-index: -2; }
-	.player:hover img { transform: scale(1.04); }
-	.pl-scrim { position: absolute; inset: 0; z-index: -1; background: linear-gradient(0deg, rgba(5,5,6,.95) 0%, rgba(5,5,6,.4) 40%, rgba(5,5,6,.15) 70%, rgba(5,5,6,.5) 100%); }
-	.pl-top { position: absolute; top: 18px; left: 20px; right: 20px; display: flex; justify-content: space-between; font-size: 11px; color: #d8d3ca; }
+	/* BMTV's on-air tag (the rail's screen); `off` between shows */
 	.onair-tag { display: inline-flex; align-items: center; gap: 7px; background: rgba(255,90,77,.14); color: #ff6b5f; border: 1px solid rgba(255,90,77,.35); padding: 6px 10px; border-radius: 99px; font: 700 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; }
-	.onair-tag.sm { padding: 4px 8px; font-size: 9px; }
 	.onair-tag i { background: #ff5a4d; }
-	.pl-play { position: absolute; top: 45%; left: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; display: grid; place-items: center; background: #f7931a; transition: transform .35s cubic-bezier(.3,1.5,.5,1); }
-	.pl-play svg { width: 28px; height: 28px; fill: #1a1206; margin-left: 4px; }
-	.player:hover .pl-play { transform: scale(1.1); }
-	.pl-play::after { content: ''; position: absolute; inset: -10px; border-radius: 50%; border: 1px solid rgba(247,147,26,.5); animation: ring 2.4s ease-out infinite; }
+	.onair-tag.off { background: rgba(10,10,11,.55); color: #f3eee5; border-color: rgba(255,255,255,.22); }
 	@keyframes ring { from { transform: scale(.85); opacity: 1; } to { transform: scale(1.35); opacity: 0; } }
-	.pl-bot { position: absolute; left: 24px; right: 24px; bottom: 22px; display: flex; flex-direction: column; gap: 10px; font-size: 11px; }
-	.pl-title { font: 500 clamp(30px, 3vw, 44px)/1 var(--serif); }
-	.pl-prog { height: 3px; background: rgba(255,255,255,.16); border-radius: 3px; overflow: hidden; }
-	.pl-prog i { display: block; height: 100%; width: 38%; background: #ff5a4d; }
-	.tv-side h2 { font: 500 clamp(32px, 3.2vw, 46px)/1.05 var(--serif); margin-bottom: 18px; }
-	.tv-side > p { color: var(--fg2); font-size: 15.5px; line-height: 1.6; margin-bottom: 28px; max-width: 46ch; }
-	.sched { border-top: 1px solid var(--line); }
-	.sched li { display: grid; grid-template-columns: 82px 1fr auto; gap: 16px; align-items: center; padding: 15px 0; border-bottom: 1px solid var(--line); font-size: 11.5px; color: var(--muted); }
-	.sched-t { display: flex; flex-direction: column; gap: 3px; }
-	.sched-t b { font: 500 19px/1.1 var(--serif); color: var(--fg); }
-	.sched-t span { font-size: 12.5px; color: var(--fg2); }
-	.sched li.now .mono { color: #ff6b5f; }
+
+	/* the market dashboard's header: what it is, and who presents it (bitcoinmagazine.com's lockup) */
+	.md-head { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px 24px; margin-bottom: -6px; }
+	.md-k { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+	.md-live { display: inline-flex; align-items: center; gap: 7px; font: 500 11px/1 var(--mono); color: var(--muted); }
+	.md-live i { width: 7px; height: 7px; border-radius: 50%; background: var(--up); }
+
+	/* On X, the billboard, the Brief's sponsor */
+	.xwrap { padding-top: 8px; padding-bottom: 72px; }
+	.bboard { padding-top: 8px; padding-bottom: 88px; }
+	.mail-by { display: flex; align-items: center; gap: 10px; margin: -8px 0 18px; font: 600 9px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+	.mail-by :global(.sl) { color: var(--fg2); letter-spacing: normal; text-transform: none; }
 
 	/* ============================================================
 	   OPINION
@@ -1092,7 +1093,6 @@
 		.side-in { position: static; display: grid; grid-template-columns: 1fr 1fr; align-items: start; }
 		.util-tape .tk:nth-child(n+2), .util-link { display: none; }
 		.lead-img { aspect-ratio: 1; }
-		.tv-grid { grid-template-columns: 1fr; gap: 36px; }
 		.chain-data { grid-template-columns: 1fr; }
 		.chain-side { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
 		.fronts { grid-template-columns: 1fr 1fr; row-gap: 44px; }
@@ -1141,10 +1141,8 @@
 		.ri-time { font-size: 11px; }
 		.ri-dek { display: none; }
 		.side-in { grid-template-columns: 1fr; }
-		.tv { padding: 56px 0; }
-		.pl-play { width: 56px; height: 56px; margin: -28px 0 0 -28px; top: 36%; }
-		.pl-bot .eyebrow { display: none; }
-		.player { aspect-ratio: 1 / 1; }
+		.xwrap { padding-bottom: 48px; }
+		.bboard { padding-bottom: 56px; }
 		.v-grid { grid-template-columns: 1fr; }
 		.voice, .voice:first-child { padding: 26px 0; border-left: none; border-bottom: 1px solid var(--line); }
 		.fronts { grid-template-columns: 1fr; }

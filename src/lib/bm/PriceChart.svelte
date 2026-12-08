@@ -10,8 +10,12 @@
 	   ============================================================ */
 	import { onMount } from 'svelte';
 	import CashApp from './CashApp.svelte';
+	import Placement from './Placement.svelte';
 	import { getLive } from './live.svelte';
 	import { pct } from './snapshot';
+
+	/** the "Market data presented by" line; off where the page sets it in a header of its own (the homepage's market dashboard) */
+	let { credit = true }: { credit?: boolean } = $props();
 
 	// the spot price and the 24h open come from the page's snapshot; ticks are
 	// written back to the shared live state, so every other figure follows
@@ -188,7 +192,7 @@
 	<div class="pc-head">
 		<div class="pc-id">
 			<span class="pc-sym"><i class="pc-btc" aria-hidden="true">₿</i>BTC / USD</span>
-			<span class="pc-src"><CashApp /></span>
+			{#if credit}<span class="pc-src"><Placement id="market-data" inline><CashApp size="md" /></Placement></span>{/if}
 		</div>
 		<span class="pc-state" class:live={hover === null}>
 			<i></i>{hover === null ? 'Live' : stamp(idx)}

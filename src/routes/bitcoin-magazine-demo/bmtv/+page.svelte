@@ -16,9 +16,17 @@
 	import { getLive } from '$lib/bm/live.svelte';
 	import { agoLabel, longDate } from '$lib/bm/snapshot';
 	import { episodeHref } from '$lib/bm/cms';
+	import BmtvPlayer from '$lib/bm/BmtvPlayer.svelte';
+	import BmtvPartners from '$lib/bm/BmtvPartners.svelte';
+	import { BMTV_TIME, bmtvStatus, untilLabel, icsHref } from '$lib/bm/bmtv';
+	import { BMTV_PATH } from '$lib/data/bm-articles';
+	import { page } from '$app/state';
 
-	const at = getLive().snap.now;
+	const live = getLive();
+	const at = live.snap.now;
 	const onAir = shows.find((s) => s.live) ?? shows[0];
+	const status = $derived(bmtvStatus(live.now));
+	const ics = $derived(icsHref(at, page.url.origin + BMTV_PATH));
 	// each show keeps one tint across the grid
 	const tint = (show: string) => Math.max(0, shows.findIndex((s) => s.title === show));
 	const length = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`);
@@ -31,38 +39,37 @@
 	image="/b27/b25-ross.webp"
 />
 
-<BmShell kind="magazine" on="BMTV" note="A still stands in for the stream. Nothing here plays.">
+<BmShell kind="magazine" on="BMTV" note="The player shows a recent BMTV episode from Bitcoin Magazine’s YouTube channel. Partner logos are samples.">
 	<header class="thead wrap">
 		<p class="eyebrow">Bitcoin Magazine TV</p>
 		<h1>BMTV</h1>
-		<p class="sub"><span>Live, Bitcoin-native coverage. <em>Every weekday.</em></span><span class="count">{longDate(at)}</span></p>
+		<p class="sub"><span>Live every weekday at <b class="mono">{BMTV_TIME.et}</b> · <b class="mono">{BMTV_TIME.ct}</b></span><span class="count">{longDate(at)}</span></p>
 	</header>
 
-	<section class="now wrap" aria-label="On air now">
-		<div class="player">
-			<img src="/b27/b25-ross.webp" alt="" width="750" height="938" fetchpriority="high" />
-			<span class="scrim"></span>
-			<span class="p-top"><span class="onair"><i></i>On air</span><span class="mono">12.4K watching</span></span>
-			<span class="p-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
-			<span class="p-bot">
-				<span class="p-title">{onAir.title}</span>
-				<span class="mono p-meta">{onAir.time} ET · {onAir.note}</span>
-			</span>
-		</div>
+	<section class="now wrap" aria-label="BMTV, on air and up next">
+		<BmtvPlayer live={status.live} show={status.live ? onAir.title : 'BMTV'} meta={status.live ? `${onAir.time} ET · ${onAir.note}` : 'The latest episode'} link={false} />
 
 		<div class="sched" id="schedule">
 			<h2>Today’s schedule</h2>
+			<p class="next" role="status">
+				{#if status.live}<span class="onair sm"><i></i>On air now</span>{:else}Next show {status.when === 'Today' ? 'today' : status.when === 'Tomorrow' ? 'tomorrow' : status.when} at 9:30 ET, in <b class="mono">{untilLabel(status.inMin)}</b>.{/if}
+			</p>
 			<ol>
 				{#each shows as sh}
-					<li class:on={sh.live}>
+					<li class:on={sh.live && status.live}>
 						<span class="mono t">{sh.time}</span>
 						<span class="s-text"><b>{sh.title}</b><span>{sh.note}</span></span>
-						{#if sh.live}<span class="onair sm"><i></i>Now</span>{/if}
+						{#if sh.live && status.live}<span class="onair sm"><i></i>Now</span>{/if}
 					</li>
 				{/each}
 			</ol>
+			<a class="cal" href={ics} download="bmtv-weekdays.ics">Add BMTV to your calendar <span aria-hidden="true">→</span></a>
 			<p class="note">All times Eastern. Streamed on X, YouTube and Rumble, and syndicated everywhere.</p>
 		</div>
+	</section>
+
+	<section class="studio" aria-label="BMTV’s sponsors">
+		<div class="wrap"><BmtvPartners /></div>
 	</section>
 
 	<section class="eps wrap" id="episodes" aria-labelledby="ep-h">
@@ -89,7 +96,6 @@
 	@keyframes blink { 50% { opacity: .25; } }
 	h1, h2, h3, p, ol, ul { margin: 0; }
 	ol, ul { list-style: none; padding: 0; }
-	em { font-family: var(--serif); font-style: italic; color: var(--accent-text); }
 	.mono { font-family: var(--mono); }
 
 	.thead { padding-top: clamp(32px, 5vw, 64px); }
@@ -103,15 +109,14 @@
 	.onair.sm { background: none; color: var(--down); padding: 0; }
 
 	.now { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: start; margin-top: clamp(24px, 3vw, 40px); padding-top: clamp(20px, 2.6vw, 32px); border-top: 1px solid var(--fg); }
-	.player { position: relative; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden; background: var(--bg2); color: #fff; animation: unveil 1.1s cubic-bezier(.7,0,.2,1) both .45s; }
-	.player img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 10%; }
-	.scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,.45), transparent 30%, transparent 50%, rgba(0,0,0,.8)); }
-	.p-top { position: absolute; top: 16px; left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: center; font-size: 11.5px; }
-	.p-play { position: absolute; inset: 0; margin: auto; width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); }
-	.p-play svg { width: 30px; height: 30px; fill: currentColor; margin-left: 3px; }
-	.p-bot { position: absolute; left: 20px; right: 20px; bottom: 18px; display: flex; flex-direction: column; gap: 8px; }
-	.p-title { font: 500 clamp(28px, 3.4vw, 46px)/1 var(--serif); letter-spacing: -0.02em; }
-	.p-meta { font-size: 11.5px; opacity: .85; }
+	.now > :global(.btp) { animation: unveil 1.1s cubic-bezier(.7,0,.2,1) both .45s; }
+	.sub b { font-weight: 500; font-size: .82em; color: var(--fg); }
+	.next { margin-top: 10px; font: 500 13.5px/1.5 var(--sans); color: var(--fg2); }
+	.next b { color: var(--fg); }
+	.cal { display: inline-block; margin-top: 16px; font: 700 11px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--accent-text); }
+	.cal:hover { text-decoration: underline; text-underline-offset: 4px; }
+	/* the sponsors' strip: the studio's dark in Ink and Paper, as on the homepage */
+	.studio { margin-top: clamp(40px, 5vw, 64px); padding: 4px 0 28px; background: #070708; }
 
 	.sched { animation: rise .9s var(--ease) both .7s; scroll-margin-top: 90px; }
 	.sched h2, .sec-head h2 { font: 500 clamp(26px, 2.6vw, 34px)/1.05 var(--serif); letter-spacing: -0.015em; }
@@ -124,6 +129,7 @@
 	.s-text span { font: 500 12.5px/1.35 var(--sans); color: var(--fg2); }
 	.note { margin-top: 14px; font: 500 11.5px/1.5 var(--mono); color: var(--muted); }
 
+	.studio :global(.bp) { border-top: 0; }
 	.eps { margin-top: clamp(48px, 6vw, 88px); padding-bottom: clamp(48px, 6vw, 88px); scroll-margin-top: 90px; }
 	.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--fg); }
 	.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 2.4vw, 32px) clamp(16px, 2vw, 28px); margin-top: 24px; }
@@ -145,9 +151,7 @@
 	@media (max-width: 1000px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 	@media (max-width: 760px) {
 		.now { grid-template-columns: 1fr; }
-		.player { aspect-ratio: 4 / 3; }
-		.p-play { width: 56px; height: 56px; }
 	}
 	@media (max-width: 460px) { .grid { grid-template-columns: 1fr; } }
-	@media (prefers-reduced-motion: reduce) { .thead *, .player, .sched { animation: none; } .onair i { animation: none; } }
+	@media (prefers-reduced-motion: reduce) { .thead *, .now > :global(.btp), .sched { animation: none; } .onair i { animation: none; } }
 </style>

@@ -20,6 +20,9 @@
 	import { THEME_BOOT, restoreTheme, saveTheme, themeWipe } from '$lib/bm/theme';
 	import BmLogo from './BmLogo.svelte';
 	import BmFooter from './BmFooter.svelte';
+	import AdMapBar from './AdMapBar.svelte';
+	import SignInNote from './SignInNote.svelte';
+	import { pct } from './snapshot';
 	import SearchPalette from './SearchPalette.svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -49,7 +52,11 @@
 	} = $props();
 
 	const MAG = '/bitcoin-magazine-demo';
-	const tip = $derived(getLive().tip);
+	const liveFig = getLive();
+	const tip = $derived(liveFig.tip);
+	const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
+	// "Sign in" explains itself, as on the homepage: accounts are part of the backend, not this demo
+	let signIn = $state(false);
 
 	// one nav for the whole site; on a store page "Shop" is the section you're in
 	const nav = navSections.map((s) => ({ label: s, key: s, href: sectionHref(s) }));
@@ -154,6 +161,7 @@
 					{#each nav as n}<a href={n.href} class:on={navOn === n.key} class:shop={n.key === 'Shop'}>{n.label}</a>{/each}
 				</nav>
 				<div class="bar-r">
+					<span class="bar-px hide-s"><i>BTC</i> ${fmt(liveFig.price)}</span>
 					<button class="icon-btn" onclick={() => (searchOpen = true)} aria-label="Search (⌘K)">{@render searchIcon()}</button>
 					<a class="btn-sub" href={SUBSCRIBE_HREF}>Subscribe</a>
 				</div>
@@ -178,6 +186,13 @@
 				<span><i>Shipping</i> Free &amp; tracked over $100</span>
 				<span><i>Pay in</i> ₿ · ⚡ · Card</span>
 			</div>
+		{:else}
+			<!-- the same market tape as the homepage's, so the strip reads the same on every page -->
+			<div class="util-tape hide-s" aria-label="Market snapshot">
+				<span><i>BTC</i> ${fmt(liveFig.price)} <em class:neg={liveFig.change24 < 0}>{pct(liveFig.change24)}</em></span>
+				<span class="hide-m"><i>Sats/$</i> {fmt(liveFig.satsPerDollar)}</span>
+				<span class="hide-m"><i>Fees</i> {liveFig.fee} sat/vB</span>
+			</div>
 		{/if}
 		<div class="util-r">
 			{#if kind === 'magazine'}
@@ -189,6 +204,7 @@
 				<span class="tg" aria-hidden="true"><i></i></span>
 				<span class="hide-s">{theme === 'ink' ? 'Ink' : 'Paper'}</span>
 			</button>
+			<button class="util-link hide-s" type="button" onclick={() => (signIn = true)}>Sign in</button>
 		</div>
 	</div>
 
@@ -238,6 +254,8 @@
 	</main>
 
 	<BmFooter {theme} home={MAG} admin={kind === 'store' ? `${STORE_PATH}/admin` : ''} ontheme={toggleTheme} />
+	<SignInNote bind:open={signIn} />
+	<AdMapBar />
 </div>
 
 <style>
@@ -340,6 +358,13 @@
 	/* ---------- store bar (store pages): sticks to the top, so the shop never disappears ---------- */
 	.util-tape { display: flex; gap: 22px; margin: 0 auto; white-space: nowrap; overflow: hidden; color: var(--fg); }
 	.util-tape i { font-style: normal; color: var(--muted); margin-right: 4px; }
+	.util-tape em { font-style: normal; color: var(--up); font-size: 11px; margin-left: 4px; }
+	.util-tape em.neg { color: var(--down); }
+	.util-link { color: var(--fg); font: 600 11.5px/1 var(--mono); background: none; border: 0; padding: 0; cursor: pointer; }
+	.util-link:hover { color: var(--accent-text); }
+	.bar-px { font: 600 12.5px/1 var(--mono); font-variant-numeric: tabular-nums; }
+	.bar-px i { font-style: normal; color: var(--muted); margin-right: 4px; font-weight: 500; }
+	@media (max-width: 1100px) { .hide-m { display: none; } }
 	.sbar { position: sticky; top: 0; z-index: 55; background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(16px) saturate(150%); -webkit-backdrop-filter: blur(16px) saturate(150%); border-bottom: 1px solid var(--line); transition: box-shadow .3s; }
 	.sbar.stuck { box-shadow: 0 10px 30px -18px rgba(0, 0, 0, .55); }
 	.sbar-in { max-width: var(--max); margin: 0 auto; padding: 8px var(--gut); display: flex; align-items: center; gap: 22px; }

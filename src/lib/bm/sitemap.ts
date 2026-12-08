@@ -57,7 +57,8 @@ export const SITEMAP: SiteGroup[] = [
 			{ path: '/topics', title: 'All topics', what: 'The subjects the paper keeps returning to', status: 'built', href: m('/topics'), tables: ['topics'] },
 			{ path: '/search?q=', title: 'Search', what: 'Results for a query, linkable and server-rendered (the ⌘K palette is the fast way in)', status: 'built', href: m('/search?q=quantum'), tables: ['articles.search'] },
 			{ path: '/feed.xml', title: 'RSS feed', what: 'The newest thirty articles, for readers and aggregators', status: 'built', href: m('/feed.xml'), tables: ['articles'] },
-			{ path: '/sitemap.xml', title: 'XML site map', what: 'Every page for search engines, with Google News markup on the last two days of stories', status: 'built', href: m('/sitemap.xml'), tables: ['articles', 'authors', 'topics', 'episodes', 'products'] }
+			{ path: '/sitemap.xml', title: 'XML site map', what: 'Every page for search engines, with Google News markup on the last two days of stories', status: 'built', href: m('/sitemap.xml'), tables: ['articles', 'authors', 'topics', 'episodes', 'products'] },
+			{ path: '/advertise', title: 'Advertise', what: 'Every placement on the site, BMTV and the Brief, the house rules, and the ad map (?admap on any page) that outlines them', status: 'built', href: m('/advertise'), tables: ['placements'] }
 		]
 	},
 	{
