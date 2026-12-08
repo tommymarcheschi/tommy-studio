@@ -16,6 +16,7 @@
 	import BmHead from '$lib/bm/BmHead.svelte';
 	import { getLive } from '$lib/bm/live.svelte';
 	import { onMount, tick } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import '$lib/bm/tokens.css';
 	import { THEME_BOOT, restoreTheme, saveTheme, themeWipe } from '$lib/bm/theme';
 	import { flip } from 'svelte/animate';
@@ -326,11 +327,9 @@
 		}
 		reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-		// arriving from a product page: ?bag=open shows the bag, ?cat=Books pins a shelf
+		// arriving from a product page: ?bag=open shows the bag (?cat= is handled in afterNavigate below)
 		const params = new URLSearchParams(location.search);
 		if (params.get('bag') === 'open') bagOpen = true;
-		const wanted = params.get('cat');
-		if (wanted && demo.catalog.some((p) => p.cat === wanted)) { active = wanted; tick().then(() => scrollToId('shop')); }
 
 		// ?stress swaps in fixture records (or a loading / error / empty state)
 		const mode = params.get('stress');
@@ -372,6 +371,13 @@
 			spyIo.disconnect();
 			clearTimeout(pulseTimer);
 		};
+	});
+
+	// ?cat=Books (a product page's breadcrumb or header) pins that shelf and goes to it. Here
+	// rather than in onMount, because SvelteKit scrolls a new page to the top after mounting it.
+	afterNavigate(({ to }) => {
+		const wanted = to?.url.searchParams.get('cat');
+		if (wanted && demo.catalog.some((p) => p.cat === wanted)) { active = wanted; tick().then(() => scrollToId('shop')); }
 	});
 
 	const tip = $derived(getLive().tip);

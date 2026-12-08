@@ -75,7 +75,7 @@
 		if (ok) setStatus(p, 'archived');
 	}
 	function duplicate(p: AdminProduct) {
-		const copy = { ...structuredClone($state.snapshot(p)), id: a.newId(`${p.title} copy`), title: `${p.title} (copy)`, status: 'draft' as const, visible: false, sold30: 0 };
+		const copy = { ...structuredClone($state.snapshot(p)), id: a.newId(`${p.title} copy`), title: `${p.title} (copy)`, status: 'draft' as const, visible: false, sold30: 0, sales30: 0 };
 		a.saveProduct(copy);
 		goto(`${ADMIN_PATH}/products/${copy.id}`);
 	}

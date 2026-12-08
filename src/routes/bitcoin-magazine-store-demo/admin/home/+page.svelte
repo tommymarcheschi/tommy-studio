@@ -43,6 +43,8 @@
 	type Row = { ago: number; kind: string; who: string; what: string; amount?: number; href: string; img?: string };
 	const activity = $derived.by<Row[]>(() => {
 		const rows: Row[] = [...a.log];
+		// what was done here is in the log already; don't list it again from the order's own history
+		const logged = new Set(a.log.map((l) => `${l.kind} ${l.what}`));
 		for (const o of a.orders) {
 			if (o.ago > 3 * DAY) break;
 			const who = a.customer(o.customer)?.name ?? '';
@@ -50,11 +52,11 @@
 			if (o.status !== 'awaiting' && o.status !== 'cancelled')
 				rows.push({ ago: o.ago, kind: o.lines.every((l) => !l.digital) ? 'Sold' : 'Subscribed', who, what: `${o.no} · ${o.lines[0].title}${o.lines.length > 1 ? ` +${o.lines.length - 1}` : ''}`, amount: o.total, href, img: o.lines[0].img });
 			const shipped = o.events.find((e) => e.what.startsWith('Shipped'));
-			if (shipped && physical(o)) rows.push({ ago: shipped.ago, kind: 'Shipped', who, what: o.no, href, img: o.lines[0].img });
+			if (shipped && physical(o) && !logged.has(`Shipped ${o.no}`)) rows.push({ ago: shipped.ago, kind: 'Shipped', who, what: o.no, href, img: o.lines[0].img });
 		}
 		return rows.sort((x, y) => x.ago - y.ago).slice(0, 12);
 	});
-	const top = $derived([...a.products].filter((p) => p.sold30).sort((x, y) => y.sold30 * y.price - x.sold30 * x.price).slice(0, 6));
+	const top = $derived([...a.products].filter((p) => p.sold30).sort((x, y) => y.sales30 - x.sales30).slice(0, 6));
 	const hello = $derived.by(() => {
 		const h = Number(new Date(live.snap.now).toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/New_York' }));
 		return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
@@ -64,7 +66,7 @@
 
 <div class="hello">
 	<h2>{hello}.</h2>
-	<p>{#if work}<span class="mono">{work}</span> things are waiting on someone. The boxes first: <a class="linkish" href="{ADMIN_PATH}/shipping">{a.toLabel.length} to label</a>.{:else}Nothing is waiting. The store is quiet.{/if}</p>
+	<p>{#if work}<span class="mono">{work}</span> {work === 1 ? 'thing is' : 'things are'} waiting on someone.{#if a.toLabel.length} The boxes first: <a class="linkish" href="{ADMIN_PATH}/shipping">{a.toLabel.length} to label</a>.{/if}{:else}Nothing is waiting. The store is quiet.{/if}</p>
 </div>
 
 <div class="kpis">
@@ -142,7 +144,7 @@
 						<span class="rank mono">{i + 1}</span>
 						<Thumb src={p.img} size={40} />
 						<span class="pt"><b>{p.title}</b><span class="dim">{p.cat}</span></span>
-						<span class="right"><span class="mono">{p.sold30} sold</span><span class="dim"><Money n={p.sold30 * p.price} whole plain /></span></span>
+						<span class="right"><span class="mono">{p.sold30} sold</span><span class="dim"><Money n={p.sales30} whole plain /></span></span>
 					</a>
 				</li>
 			{/each}

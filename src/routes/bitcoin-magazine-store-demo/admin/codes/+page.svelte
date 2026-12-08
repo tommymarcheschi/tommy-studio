@@ -40,13 +40,15 @@
 	// ---------- new code ----------
 	let creating = $state(false);
 	let f = $state({ code: '', kind: 'Percent' as CodeKind, value: 10, startsIn: 0, days: 30, limit: '', minOrder: 0, note: '' });
-	const taken = $derived(a.codes.some((c) => c.code === f.code.trim().toUpperCase()));
-	const why = $derived(!f.code.trim() ? 'Give it a code' : taken ? 'That code exists' : f.kind !== 'Free shipping' && !(f.value > 0) ? 'Set how much it takes off' : f.kind === 'Percent' && f.value > 100 ? 'At most 100%' : '');
+	// what a customer types at checkout: capitals and digits, no spaces
+	const clean = (s: string) => s.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+	const taken = $derived(a.codes.some((c) => c.code === clean(f.code)));
+	const why = $derived(!clean(f.code) ? 'Give it a code' : taken ? 'That code exists' : f.startsIn < 0 ? 'It can start today at the earliest' : f.kind !== 'Free shipping' && !(f.value > 0) ? 'Set how much it takes off' : f.kind === 'Percent' && f.value > 100 ? 'At most 100%' : '');
 	function suggest() { f.code = ['HODL', 'STACK', 'GENESIS', 'BLOCK', 'SATS'][Math.floor(Math.random() * 5)] + Math.floor(10 + Math.random() * 89); }
 	function create() {
 		if (why) return;
-		a.codes.unshift({ id: `k${Date.now()}`, code: f.code.trim().toUpperCase(), kind: f.kind, value: f.kind === 'Free shipping' ? 0 : f.value, starts: f.startsIn * DAY, ends: f.days ? (f.startsIn + f.days) * DAY : null, limit: f.limit ? Number(f.limit) : null, used: 0, minOrder: f.minOrder, note: f.note || 'Made in the admin' });
-		ui.toast(`${f.code.toUpperCase()} created`);
+		a.codes.unshift({ id: `k${Date.now()}`, code: clean(f.code), kind: f.kind, value: f.kind === 'Free shipping' ? 0 : f.value, starts: f.startsIn * DAY, ends: f.days ? (f.startsIn + f.days) * DAY : null, limit: f.limit ? Number(f.limit) : null, used: 0, minOrder: f.minOrder, note: f.note || 'Made in the admin' });
+		ui.toast(`${clean(f.code)} created`);
 		creating = false;
 		f = { code: '', kind: 'Percent', value: 10, startsIn: 0, days: 30, limit: '', minOrder: 0, note: '' };
 	}

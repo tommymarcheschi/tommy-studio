@@ -38,7 +38,7 @@
 		{ key: 'n', label: 'Products', width: '90px', align: 'right', mono: true, value: (c) => items(c).length, phone: 'meta' },
 		{ key: 'live', label: 'Live', width: '70px', align: 'right', mono: true, value: (c) => items(c).filter((p) => p.status === 'live').length, phone: 'meta' },
 		{ key: 'sold', label: 'Sold · 30d', width: '96px', align: 'right', mono: true, value: (c) => items(c).reduce((s, p) => s + p.sold30, 0), phone: 'meta' },
-		{ key: 'sales', label: 'Sales · 30d', width: '120px', align: 'right', mono: true, cell: sales, value: (c) => items(c).reduce((s, p) => s + p.sold30 * p.price, 0), phone: 'trail' }
+		{ key: 'sales', label: 'Sales · 30d', width: '120px', align: 'right', mono: true, cell: sales, value: (c) => items(c).reduce((s, p) => s + p.sales30, 0), phone: 'trail' }
 	];
 </script>
 
@@ -47,7 +47,7 @@
 	<span class="ct"><b>{c.title}</b><span class="dim">{c.note}</span></span>
 {/snippet}
 {#snippet status(c: Coll)}<Pill look={STATUS[c.status]} />{/snippet}
-{#snippet sales(c: Coll)}<Money n={items(c).reduce((s, p) => s + p.sold30 * p.price, 0)} whole />{/snippet}
+{#snippet sales(c: Coll)}<Money n={items(c).reduce((s, p) => s + p.sales30, 0)} whole />{/snippet}
 
 <div class="bar">
 	<Tabs label="Collection status" {tabs} bind:value={tab} />

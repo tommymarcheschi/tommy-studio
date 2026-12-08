@@ -9,7 +9,10 @@
    the browser agree and "2h ago" is always true.
    Actions change the records in memory; a reload starts the
    store again. A real build reads and writes the shop tables
-   in supabase/migrations/*_bm_cms.sql instead.
+   in supabase/migrations/*_bm_cms.sql instead (products,
+   variants, orders, order lines); customers, subscriptions,
+   discount codes, shipping and the admin's finer order states
+   still need tables or columns of their own there.
    Nothing here is a real customer, order or figure.
    ============================================================ */
 import { allProducts, amount, slugify } from '$lib/data/bm-store';
@@ -49,8 +52,10 @@ export interface AdminProduct {
 	/** for a numbered edition, how many were made */
 	edition?: number;
 	lowAt: number;
-	/** units sold in the last 30 days */
+	/** units sold in the last 30 days, counted from the orders */
 	sold30: number;
+	/** what those units brought in, in dollars (line prices, before discounts) */
+	sales30: number;
 	/** minutes since it was last changed */
 	updated: number;
 	/** minutes until a scheduled product goes live */
@@ -75,12 +80,15 @@ function seedProducts(): AdminProduct[] {
 			price: amount(p.options?.[0]?.price ?? p.price),
 			options: (p.options ?? []).map((o) => ({ label: o.label, price: amount(o.price) })),
 			type,
-			status: 'live',
+			// the store's own records say what is sold out (src/lib/data/bm-store.ts)
+			status: p.status === 'sold_out' ? 'sold_out' : 'live',
 			visible: true,
-			stock,
+			stock: p.status === 'sold_out' ? 0 : stock,
 			edition: edition ? Number(edition) : undefined,
 			lowAt: graded ? 0 : edition ? 10 : 15,
+			// for now a demand weight for drawing the sample orders; seed() then counts the real figure
 			sold30: graded ? 0 : Math.floor(r() * (p.cat === 'Issues' ? 140 : 40)),
+			sales30: 0,
 			updated: Math.floor(r() * 30 * MIN_DAY),
 			renews: p.renews
 		};
@@ -89,22 +97,21 @@ function seedProducts(): AdminProduct[] {
 	const set = (title: string, patch: Partial<AdminProduct>) => Object.assign(list.find((p) => p.title === title)!, patch);
 	set('The Quantum Issue, #42', { stock: 412, sold30: 386, updated: 180 });
 	set('Blockstream Jade', { stock: 4, sold30: 31 });
-	set('WORLD•LOVE•BITCOIN•PEACE Print', { stock: 0, status: 'sold_out', sold30: 7 });
+	set('WORLD•LOVE•BITCOIN•PEACE Print', { sold30: 7 });
 	set('Bitcoin 2025 Limited Edition Watch', { stock: 2, sold30: 3 });
-	set('The El Salvador Issue, #24', { visible: false, updated: 2 * MIN_DAY });
 	list.unshift(
 		{
 			id: 'issue-43-the-sovereign-issue', title: 'The Sovereign Issue, #43', cat: 'Issues', img: undefined, tag: 'Preorder',
 			blurb: 'Issue #43. Ships to subscribers first, in the new year.', price: 21, options: [{ label: 'Standard', price: 21 }, { label: 'Collector’s', price: 49 }],
-			type: 'Preorder', status: 'scheduled', visible: true, stock: 2500, lowAt: 50, sold30: 0, updated: 320, goesLive: 9 * MIN_DAY + 240
+			type: 'Preorder', status: 'scheduled', visible: true, stock: 2500, lowAt: 50, sold30: 0, sales30: 0, updated: 320, goesLive: 9 * MIN_DAY + 240
 		},
 		{
 			id: 'genesis-book-signed', title: 'The Genesis Book · Signed by the Author', cat: 'Books', img: '/bmag/products/p35.webp', tag: 'Signed',
-			price: 0, options: [], type: 'Edition', status: 'draft', visible: false, stock: 100, edition: 100, lowAt: 10, sold30: 0, updated: 19 * MIN_DAY
+			price: 0, options: [], type: 'Edition', status: 'draft', visible: false, stock: 100, edition: 100, lowAt: 10, sold30: 0, sales30: 0, updated: 19 * MIN_DAY
 		},
 		{
 			id: 'b27-poster', title: 'Bitcoin 2027 Nashville Poster', cat: 'Prints', img: '/b27/hero-poster.webp', tag: 'Event',
-			blurb: 'The Bitcoin 2027 poster, printed on heavy matte stock.', price: 45, options: [], type: 'Product', status: 'draft', visible: false, stock: 300, lowAt: 20, sold30: 0, updated: 90
+			blurb: 'The Bitcoin 2027 poster, printed on heavy matte stock.', price: 45, options: [], type: 'Product', status: 'draft', visible: false, stock: 300, lowAt: 20, sold30: 0, sales30: 0, updated: 90
 		}
 	);
 	return list;
@@ -125,6 +132,8 @@ export function attention(p: AdminProduct): string[] {
 /* ---------- customers ---------- */
 const FIRST = ['Ava', 'Ben', 'Carmen', 'Dmitri', 'Elena', 'Femi', 'Grace', 'Hiro', 'Isla', 'Jonas', 'Kofi', 'Lena', 'Mateo', 'Nadia', 'Omar', 'Priya', 'Quinn', 'Rosa', 'Sven', 'Tariq', 'Uma', 'Victor', 'Wren', 'Xavi', 'Yara', 'Zane', 'Alma', 'Bruno', 'Cleo', 'Dario', 'Esme', 'Felix', 'Gia', 'Hugo', 'Ines', 'Jude', 'Kai', 'Luz', 'Milo', 'Noor'];
 const LAST = ['Okafor', 'Lindqvist', 'Moreau', 'Tanaka', 'Haddad', 'Novak', 'Reyes', 'Brennan', 'Achterberg', 'Silva', 'Kowalski', 'Mensah', 'Duarte', 'Ibsen', 'Varga', 'Castell', 'Nakamura', 'Ferrer', 'Odum', 'Pereira'];
+/** a place in the US ships Ground Advantage; anywhere else ships international, with a customs form */
+export const domestic = (place = '') => /, (TX|TN|FL|CO)$/.test(place);
 const PLACES = ['Austin, TX', 'Nashville, TN', 'Lisbon, PT', 'Berlin, DE', 'San Salvador, SV', 'Toronto, CA', 'London, UK', 'Miami, FL', 'Denver, CO', 'Tokyo, JP', 'Lagos, NG', 'Prague, CZ'];
 export type CustomerTag = 'Subscriber' | 'Collector' | 'Wholesale' | 'Staff' | 'Blocked';
 export interface Customer {
@@ -264,10 +273,26 @@ function seed() {
 		orders.push(o);
 	}
 
+	// what sold in the last 30 days, from these orders, so Home, Products, Collections
+	// and Analytics all tell the same story
+	for (const p of products) { p.sold30 = 0; p.sales30 = 0; }
+	for (const o of orders) {
+		if (o.ago >= 30 * MIN_DAY || !counts(o)) continue;
+		for (const l of o.lines) {
+			const p = products.find((x) => x.id === l.id);
+			if (p) { p.sold30 += l.qty; p.sales30 += l.unit * l.qty; }
+		}
+	}
+
 	// two boxes the shipping desk can't label yet
+	// (an address problem at home, a customs form abroad)
 	const toShip = orders.filter((o) => o.status === 'paid' && physical(o));
-	const ISSUES = ['Address could not be verified: no apartment number', 'Customs form needs an HS code for the print'];
-	[toShip[1], toShip[3]].forEach((o, k) => o && ((o.issue = ISSUES[k]), o.events.unshift({ ago: Math.max(1, o.ago - 20), what: `Held: ${ISSUES[k]}` })));
+	const place = (o: Order) => customers.find((c) => c.id === o.customer)?.place;
+	const held: [Order | undefined, string][] = [
+		[toShip.filter((o) => domestic(place(o)))[1], 'Address could not be verified: no apartment number'],
+		[toShip.find((o) => !domestic(place(o)) && o.lines.some((l) => l.title.includes('Print'))) ?? toShip.find((o) => !domestic(place(o))), 'Customs form needs an HS code for the contents']
+	];
+	for (const [o, why] of held) if (o) { o.issue = why; o.events.unshift({ ago: Math.max(1, o.ago - 20), what: `Held: ${why}` }); }
 
 	const subs: Subscription[] = customers
 		.filter((c) => c.tags.includes('Subscriber'))
@@ -285,7 +310,7 @@ function seed() {
 		{ id: 'k2', code: 'PRINTNOTMONEY', kind: 'Fixed', value: 5, starts: -20 * MIN_DAY, ends: 10 * MIN_DAY, limit: 500, used: 188, minOrder: 25, note: 'Issue #42 launch' },
 		{ id: 'k3', code: 'B27NASH', kind: 'Fixed', value: 5, starts: -8 * MIN_DAY, ends: 120 * MIN_DAY, limit: 2000, used: 41, minOrder: 0, note: 'Bitcoin 2027 ticket holders' },
 		{ id: 'k4', code: 'FREESHIPDEC', kind: 'Free shipping', value: 0, starts: 3 * MIN_DAY, ends: 24 * MIN_DAY, limit: null, used: 0, minOrder: 40, note: 'Holiday shipping' },
-		{ id: 'k5', code: 'PIZZADAY', kind: 'Percent', value: 22, starts: -210 * MIN_DAY, ends: -209 * MIN_DAY, limit: 1000, used: 612, minOrder: 0, note: 'May 22 only' },
+		{ id: 'k5', code: 'PIZZADAY', kind: 'Percent', value: 22, starts: -210 * MIN_DAY, ends: -209 * MIN_DAY, limit: 1000, used: 612, minOrder: 0, note: 'Bitcoin Pizza Day, one day only' },
 		{ id: 'k6', code: 'VAULT-AJ', kind: 'Percent', value: 15, starts: -5 * MIN_DAY, ends: 25 * MIN_DAY, limit: 1, used: 1, minOrder: 1000, note: 'One collector, one Vault piece' },
 		{ id: 'k7', code: 'GENESIS', kind: 'Fixed', value: 10, starts: -400 * MIN_DAY, ends: -300 * MIN_DAY, limit: null, used: 1290, minOrder: 50, note: 'Genesis Book launch' }
 	];
@@ -299,7 +324,8 @@ function timeline(o: Order): OrderEvent[] {
 	if (o.status === 'fulfilled') ev.unshift({ ago: at(1), what: 'Subscription started · digital edition sent' });
 	if (['label', 'shipped', 'delivered'].includes(o.status)) ev.unshift({ ago: at(300), what: 'Label made' });
 	if (['shipped', 'delivered'].includes(o.status)) ev.unshift({ ago: at(1500), what: `Shipped · ${o.carrier}` });
-	if (o.status === 'delivered') ev.unshift({ ago: at(4 * MIN_DAY), what: 'Delivered' });
+	// delivered up to four days after it was paid, and at least six hours ago
+	if (o.status === 'delivered') ev.unshift({ ago: at(Math.min(4 * MIN_DAY, o.ago - 6 * 60)), what: 'Delivered' });
 	if (o.status === 'refunded') ev.unshift({ ago: at(2000), what: 'Refunded in full' });
 	if (o.status === 'cancelled') ev.unshift({ ago: at(30), what: 'Cancelled by the customer' });
 	if (o.status === 'pickup') ev.unshift({ ago: at(60), what: 'Held for pickup at the BTC Inc office, Nashville' });
@@ -343,7 +369,7 @@ class AdminStore {
 
 	makeLabel(o: Order) {
 		o.status = 'label';
-		o.events.unshift({ ago: 0, what: 'Label made · USPS Ground Advantage' });
+		o.events.unshift({ ago: 0, what: `Label made · USPS ${domestic(this.customer(o.customer)?.place) ? 'Ground Advantage' : 'First-Class Package International'}` });
 		this.note({ kind: 'Label', who: this.customer(o.customer)?.name ?? '', what: `${o.no} · label made`, href: `${ADMIN_PATH}/orders?id=${o.id}` });
 	}
 	markShipped(o: Order) {

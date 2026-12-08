@@ -60,6 +60,11 @@
 	$effect(() => { if (page >= pages) page = 0; });
 	// a different list (another tab, a filter) starts on its first page
 	$effect(() => { void rows.length; page = 0; });
+	// a selected row that has left the list (labelled from its own row, moved to another tab) stops counting
+	$effect(() => {
+		const ids = new Set(rows.map((r) => r.id));
+		if (selected.some((id) => !ids.has(id))) selected = selected.filter((id) => ids.has(id));
+	});
 	const shown = $derived(sorted.slice(page * PER, page * PER + PER));
 
 	function sortBy(c: Col<T>) {
@@ -170,14 +175,16 @@
 	/* phone: each row stacks into title / sub · trail / a line of small print */
 	@container (max-width: 759px) {
 		.tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; row-gap: 4px; padding: 12px 14px; }
-		.tr::after { content: ''; order: 3; flex-basis: 100%; height: 0; }
+		.tr::after { content: ''; order: 4; flex-basis: 100%; height: 0; }
 		.cell { padding: 0; }
 		.ck { order: 0; }
 		.p-title { order: 1; flex: 1 1 100%; font-weight: 600; }
 		.tr:has(.ck) .p-title { flex-basis: calc(100% - 40px); }
-		.p-sub { order: 2; flex: 1 1 0; }
-		.p-trail { order: 2; margin-left: auto; justify-content: flex-end; }
-		.p-meta { order: 4; font-size: 12px; color: var(--muted); }
+		/* with a checkbox the title line has room to spare: break after it, or the sub squeezes into that gap */
+		.tr:has(.ck)::before { content: ''; order: 2; flex-basis: 100%; height: 0; }
+		.p-sub { order: 3; flex: 1 1 0; }
+		.p-trail { order: 3; margin-left: auto; justify-content: flex-end; }
+		.p-meta { order: 5; font-size: 12px; color: var(--muted); }
 		.p-meta :global(.pill) { height: 20px; font-size: 11px; }
 		.p-meta .lab { display: inline; margin-right: 4px; font: 600 10px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
 		.p-hide, .tr.th { display: none; }

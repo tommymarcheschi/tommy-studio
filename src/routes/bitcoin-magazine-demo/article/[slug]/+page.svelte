@@ -16,13 +16,38 @@
 	import ArticlePlate from '$lib/bm/ArticlePlate.svelte';
 	import MagCover from '$lib/bm/MagCover.svelte';
 	import TopicChips from '$lib/bm/TopicChips.svelte';
-	import { authorHref } from '$lib/bm/cms';
+	import { authorHref, isDesk } from '$lib/bm/cms';
 	import { articleHref, sectionHref } from '$lib/data/bm-articles';
+	import { page } from '$app/state';
 
 	let { data } = $props();
 	const a = $derived(data.article);
 	const next = $derived(data.more[0]);
 	const title = $derived(`${a.title} — Bitcoin Magazine`);
+	/** when it was filed, against the page's one clock (+layout.server.ts) */
+	const filed = $derived(new Date(data.now - a.ago * 60_000).toISOString());
+
+	// What search engines read: NewsArticle structured data (the part Yoast writes on WordPress).
+	// `<` is escaped so a headline can never close the script tag.
+	const ld = $derived.by(() => {
+		const o = page.url.origin;
+		const json = JSON.stringify({
+			'@context': 'https://schema.org',
+			'@type': 'NewsArticle',
+			headline: a.title,
+			description: a.dek,
+			image: [`${o}/bm-og/${a.og.split('/').pop()!.replace(/\.\w+$/, '')}.jpg`],
+			datePublished: filed,
+			dateModified: filed,
+			articleSection: a.cat,
+			keywords: data.topics.map((t) => t.name),
+			wordCount: a.body.join(' ').split(/\s+/).length,
+			mainEntityOfPage: o + page.url.pathname,
+			author: [{ '@type': isDesk(a.author) ? 'Organization' : 'Person', name: a.author, url: o + authorHref(a.author) }],
+			publisher: { '@type': 'NewsMediaOrganization', name: 'Bitcoin Magazine', logo: { '@type': 'ImageObject', url: `${o}/bm-app/icon-512.png`, width: 512, height: 512 } }
+		}).replace(/</g, '\\u003c');
+		return `<script type="application/ld+json">${json}</` + `script>`;
+	});
 
 	// scroll-reveal: content is visible without JS; only hidden once this runs
 	function reveal(node: HTMLElement) {
@@ -38,10 +63,11 @@
 </script>
 
 <BmHead {title} share={a.title} description={a.dek} image={a.og} type="article">
-	<meta property="article:published_time" content={a.iso} />
+	<meta property="article:published_time" content={filed} />
 	<meta property="article:author" content={a.author} />
 	<meta property="article:section" content={a.cat} />
 	{#if a.hero}<link rel="preload" as="image" href={a.hero} />{/if}
+	{@html ld}
 </BmHead>
 
 <BmShell kind="magazine" on={a.cat} note="Sample articles for a redesign proposal. Not real reporting.">
