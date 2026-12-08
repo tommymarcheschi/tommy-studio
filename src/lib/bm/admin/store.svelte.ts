@@ -333,7 +333,7 @@ function timeline(o: Order): OrderEvent[] {
 }
 
 /* ---------- the one admin object ---------- */
-export const ADMIN_PATH = '/bitcoin-magazine-store-demo/admin';
+export const ADMIN_PATH = '/bitcoin-magazine-demo/store/admin';
 
 class AdminStore {
 	products = $state<AdminProduct[]>([]);

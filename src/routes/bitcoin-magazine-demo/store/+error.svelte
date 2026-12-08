@@ -7,6 +7,7 @@
 	   ============================================================ */
 	import { page } from '$app/state';
 	import BmShell from '$lib/bm/BmShell.svelte';
+	import { STORE_PATH } from '$lib/data/bm-store';
 
 	const missing = $derived(page.status === 404);
 </script>
@@ -22,7 +23,7 @@
 		<h1>{missing ? 'That isn’t on the shelf.' : 'That didn’t work.'}</h1>
 		<p class="dek">{page.error?.message ?? (missing ? 'We couldn’t find that page.' : 'Try again in a moment.')}</p>
 		<p class="acts">
-			<a class="btn-sub" href="/bitcoin-magazine-store-demo">Back to the store</a>
+			<a class="btn-sub" href={STORE_PATH}>Back to the store</a>
 			<a class="btn-ghost" href="/bitcoin-magazine-demo">The magazine →</a>
 		</p>
 	</section>

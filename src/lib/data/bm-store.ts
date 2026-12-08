@@ -1,7 +1,7 @@
 /* ============================================================
    Bitcoin Magazine store (concept demo) — the shared catalogue.
-   Both the store grid (/bitcoin-magazine-store-demo) and the product
-   pages (/bitcoin-magazine-store-demo/p/[slug]) read from here, and
+   Both the store grid (/bitcoin-magazine-demo/store) and the product
+   pages (/bitcoin-magazine-demo/store/p/[slug]) read from here, and
    both write the same saved bag. Products and prices are real items
    from the live store, used only to populate the layout. No checkout.
    ============================================================ */
@@ -98,7 +98,8 @@ const withIds = (list: Raw[]): Product[] => list.map((p) => ({ ...p, id: slugify
 export const demo = { catalog: withIds(catalogRaw), collectors: withIds(collectorsRaw) };
 export const allProducts: Product[] = [...demo.catalog, ...demo.collectors];
 
-export const STORE_PATH = '/bitcoin-magazine-store-demo';
+/** the store is part of the magazine's site: same address, same nav ("Shop") */
+export const STORE_PATH = '/bitcoin-magazine-demo/store';
 export const productHref = (p: { slug?: string }) => `${STORE_PATH}/p/${p.slug}`;
 export const findProduct = (slug: string) => allProducts.find((p) => p.slug === slug);
 /** Where every "Subscribe" button leads: the annual print subscription. */

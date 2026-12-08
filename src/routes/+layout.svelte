@@ -14,7 +14,6 @@
 	// skip the portfolio nav/footer/transitions for these.
 	let bare = $derived(
 		$page.url.pathname.startsWith('/ross-ulbricht-auction-test') ||
-		$page.url.pathname.startsWith('/bitcoin-magazine-store-demo') ||
 		$page.url.pathname.startsWith('/bitcoin-magazine-demo') ||
 		$page.url.pathname.startsWith('/conference-template-demo') ||
 		$page.url.pathname.startsWith('/watercolor')
@@ -24,7 +23,6 @@
 	// and the first paint see the right brand — not the portfolio defaults.
 	// The layout only emits the portfolio title/description off those routes.
 	let ownsHead = $derived(
-		$page.url.pathname.startsWith('/bitcoin-magazine-store-demo') ||
 		$page.url.pathname.startsWith('/bitcoin-magazine-demo') ||
 		$page.url.pathname.startsWith('/conference-template-demo')
 	);

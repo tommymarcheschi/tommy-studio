@@ -16,6 +16,6 @@
 	"shortcuts": [
 		{ "name": "Latest news", "url": "/bitcoin-magazine-demo/section/news" },
 		{ "name": "BMTV", "url": "/bitcoin-magazine-demo/bmtv" },
-		{ "name": "The Store", "url": "/bitcoin-magazine-store-demo" }
+		{ "name": "The Store", "url": "/bitcoin-magazine-demo/store" }
 	]
 }

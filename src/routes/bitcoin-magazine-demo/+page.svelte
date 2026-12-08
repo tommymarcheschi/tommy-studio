@@ -16,6 +16,7 @@
 	import { fade } from 'svelte/transition';
 	import BmLogo from '$lib/bm/BmLogo.svelte';
 	import PriceChart from '$lib/bm/PriceChart.svelte';
+	import CashApp from '$lib/bm/CashApp.svelte';
 	import BlockStrip from '$lib/bm/BlockStrip.svelte';
 	import SearchPalette from '$lib/bm/SearchPalette.svelte';
 	import BmFooter from '$lib/bm/BmFooter.svelte';
@@ -255,7 +256,7 @@
 		<div class="bar-in">
 			<a class="bar-logo" href="#top" aria-label="Bitcoin Magazine — back to top"><BmLogo /></a>
 			<nav class="bar-nav" aria-label="Sections (compact)">
-				{#each navSections as s}<a href={sectionHref(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined}>{s}</a>{/each}
+				{#each navSections as s}<a href={sectionHref(s)} class:on={activeNav === s} class:shop={s === 'Shop'} aria-current={activeNav === s ? 'true' : undefined}>{s}</a>{/each}
 			</nav>
 			<div class="bar-r">
 				<span class="bar-px" class:up={dir === 'up'} class:dn={dir === 'dn'}>
@@ -275,8 +276,6 @@
 			<time datetime={isoDate(at)}><span class="hide-s">{longDate(at)}</span><span class="show-s">{shortDate(at)}</span></time>
 			<span class="sep"></span>
 			<span class="util-blk">Block <b>{tip.toLocaleString('en-US')}</b></span>
-			<span class="sep hide-s"></span>
-			<span class="hide-s">Vol. XV</span>
 		</div>
 		<div class="util-tape" aria-label="Market snapshot">
 			<span class="tk" class:up={dir === 'up'} class:dn={dir === 'dn'}><i>BTC</i><b>${fmt(price)}</b><em class:pos={live.change24 >= 0} class:neg={live.change24 < 0}>{pct(live.change24)}</em></span>
@@ -313,7 +312,7 @@
 	<nav class="secnav" aria-label="Sections" bind:this={navEl}>
 		<div class="secnav-in">
 			{#each navSections as s}
-				<a href={sectionHref(s)} class:on={activeNav === s} aria-current={activeNav === s ? 'true' : undefined}>{s}</a>
+				<a href={sectionHref(s)} class:on={activeNav === s} class:shop={s === 'Shop'} aria-current={activeNav === s ? 'true' : undefined}>{s}</a>
 			{/each}
 		</div>
 		<a class="secnav-pro" href="https://www.bitcoinmagazinepro.com/" target="_blank" rel="noopener">BM Pro <span>Data</span></a>
@@ -496,7 +495,7 @@
 			<aside class="side" aria-label="Markets snapshot and newsletter">
 				<div class="side-in">
 					<div class="card">
-						<div class="card-h"><h2 class="eyebrow">Markets</h2><span class="dim mono">Delayed 15m</span></div>
+						<div class="card-h"><h2 class="eyebrow">Markets</h2><CashApp label="Presented by" /></div>
 						<table class="mkt">
 							<tbody>
 								{#each markets as m}
@@ -782,6 +781,8 @@
 	.secnav-in a::after { content: ''; position: absolute; left: 0; right: 0; bottom: -14px; height: 2px; background: var(--accent); transform: scaleX(0); transition: transform .3s var(--ease); }
 	.secnav-in a:hover { color: var(--fg); }
 	.secnav-in a:hover::after, .secnav-in a.on::after { transform: scaleX(1); }
+	/* Shop: a section like the others, in the accent so the way to the store is easy to find */
+	.secnav-in a.shop, .bar-nav a.shop { color: var(--accent-text); }
 	.secnav-in a.on { color: var(--fg); }
 	.secnav-pro { display: none; }
 

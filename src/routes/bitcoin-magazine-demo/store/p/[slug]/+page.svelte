@@ -153,7 +153,7 @@
 	{/if}
 {/snippet}
 
-<BmShell kind="store" on={p.cat} note="Not a live checkout. Nothing can be bought here." actions={bagLink}>
+<BmShell kind="store" on={p.cat} note="Not a live checkout. Nothing can be bought here." bag={bagLink}>
 	<p class="sr" aria-live="polite">{added ? 'Added to bag' : full ? 'No more in stock' : ''}</p>
 
 	<nav class="crumbs wrap" aria-label="Breadcrumb">
