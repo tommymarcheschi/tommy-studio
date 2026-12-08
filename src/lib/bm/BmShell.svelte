@@ -237,7 +237,7 @@
 		{@render children()}
 	</main>
 
-	<BmFooter {theme} home={MAG} ontheme={toggleTheme} />
+	<BmFooter {theme} home={MAG} admin={kind === 'store' ? `${STORE_PATH}/admin` : ''} ontheme={toggleTheme} />
 </div>
 
 <style>
