@@ -1,70 +1,94 @@
 <script lang="ts">
 	/* ============================================================
 	   Bitcoin Magazine TV (concept demo).
-	   Where every "Watch BMTV" and "Full schedule" on the homepage
-	   leads: what is on air, the day's schedule and recent episodes,
-	   each of which opens its own page (bmtv/[slug]).
-	   Built from the same programme data as the homepage block
-	   (shows and episodes in src/lib/bm/data.ts). Nothing plays:
-	   the player is a still, and says so.
-	   An episode's tile is set in type, not a photograph: the show's
-	   name, large, on the show's own tint.
+	   BMTV is one show, live every weekday at 9:30 AM ET (8:30 CT).
+	   This page: the player (the live stream while it's on, the
+	   latest episode otherwise), this week's five shows, each past
+	   one linking to its episode, the sponsors, the clips and the
+	   recent episodes. All real: the episodes and clips come from
+	   Bitcoin Magazine's YouTube channel (data.ts, cms.ts).
+	   ?bmtv=live or ?bmtv=off shows either state, for a demo.
 	   ============================================================ */
 	import BmShell from '$lib/bm/BmShell.svelte';
 	import BmHead from '$lib/bm/BmHead.svelte';
-	import { shows, episodes } from '$lib/bm/data';
 	import { getLive } from '$lib/bm/live.svelte';
-	import { agoLabel, longDate } from '$lib/bm/snapshot';
-	import { episodeHref } from '$lib/bm/cms';
+	import { longDate } from '$lib/bm/snapshot';
+	import { EPISODE_LIST, episodeHref } from '$lib/bm/cms';
 	import BmtvPlayer from '$lib/bm/BmtvPlayer.svelte';
 	import BmtvPartners from '$lib/bm/BmtvPartners.svelte';
-	import { BMTV_TIME, bmtvStatus, untilLabel, icsHref } from '$lib/bm/bmtv';
+	import BmtvClips from '$lib/bm/BmtvClips.svelte';
+	import BmtvEpisodes from '$lib/bm/BmtvEpisodes.svelte';
+	import { BMTV_TIME, BMTV_TAGLINE, BMTV_WHERE, bmtvStatus, bmtvForce, untilLabel, icsHref } from '$lib/bm/bmtv';
 	import { BMTV_PATH } from '$lib/data/bm-articles';
 	import { page } from '$app/state';
 
 	const live = getLive();
 	const at = live.snap.now;
-	const onAir = shows.find((s) => s.live) ?? shows[0];
-	const status = $derived(bmtvStatus(live.now));
+	const status = $derived(bmtvStatus(live.now, bmtvForce(page.url)));
 	const ics = $derived(icsHref(at, page.url.origin + BMTV_PATH));
-	// each show keeps one tint across the grid
-	const tint = (show: string) => Math.max(0, shows.findIndex((s) => s.title === show));
-	const length = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`);
+
+	// this week's shows, Monday to Friday, New York time (next week's, at the weekend)
+	const DAY = 86_400_000;
+	const nyDay = (ms: number) => new Date(ms).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+	const nyLabel = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
+	const today = nyDay(at);
+	const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(new Date(at).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/New_York' }));
+	const monday = at + (dow === 0 ? 1 : dow === 6 ? 2 : 1 - dow) * DAY;
+	const week = $derived(
+		[0, 1, 2, 3, 4].map((i) => {
+			const ms = monday + i * DAY;
+			const day = nyDay(ms);
+			const ep = EPISODE_LIST.find((e) => nyDay(e.at) === day);
+			const isToday = day === today;
+			const state: 'live' | 'aired' | 'later' = isToday && status.live ? 'live' : ep ? 'aired' : 'later';
+			return { label: nyLabel(ms), isToday, ep, state };
+		})
+	);
+	// the next show to come, marked in the week
+	const nextIdx = $derived(status.live ? -1 : week.findIndex((d) => d.state === 'later'));
 </script>
 
 <BmHead
-	title="BMTV — Bitcoin Magazine TV, Live Every Weekday"
-	share="Bitcoin Magazine TV"
-	description="Markets, macro and the builders, streamed live every weekday. Today’s schedule and recent episodes from Bitcoin Magazine TV."
+	title="BMTV — Bitcoin Magazine TV, Live Every Weekday at 9:30 AM ET"
+	share="BMTV: live every weekday at 9:30 AM ET"
+	description="{BMTV_TAGLINE} Live every weekday at 9:30 AM ET (8:30 CT). This week’s shows, clips and every recent episode."
 	image="/b27/b25-ross.webp"
 />
 
-<BmShell kind="magazine" on="BMTV" note="The player shows a recent BMTV episode from Bitcoin Magazine’s YouTube channel. Partner logos are samples.">
+<BmShell kind="magazine" on="BMTV" note="Real BMTV episodes and clips from Bitcoin Magazine’s YouTube channel. Partner logos are samples. Add ?bmtv=live or ?bmtv=off to see either state.">
 	<header class="thead wrap">
 		<p class="eyebrow">Bitcoin Magazine TV</p>
 		<h1>BMTV</h1>
 		<p class="sub"><span>Live every weekday at <b class="mono">{BMTV_TIME.et}</b> · <b class="mono">{BMTV_TIME.ct}</b></span><span class="count">{longDate(at)}</span></p>
 	</header>
 
-	<section class="now wrap" aria-label="BMTV, on air and up next">
-		<BmtvPlayer live={status.live} show={status.live ? onAir.title : 'BMTV'} meta={status.live ? `${onAir.time} ET · ${onAir.note}` : 'The latest episode'} link={false} />
+	<section class="now wrap" aria-label="BMTV, on air and this week">
+		<BmtvPlayer live={status.live} forced={!!status.forced} link={false} />
 
 		<div class="sched" id="schedule">
-			<h2>Today’s schedule</h2>
+			<h2>This week</h2>
 			<p class="next" role="status">
-				{#if status.live}<span class="onair sm"><i></i>On air now</span>{:else}Next show {status.when === 'Today' ? 'today' : status.when === 'Tomorrow' ? 'tomorrow' : status.when} at 9:30 ET, in <b class="mono">{untilLabel(status.inMin)}</b>.{/if}
+				{#if status.live}<span class="onair sm"><i></i>On air now</span> Live from the newsroom until about noon ET.{:else}Next live {status.when === 'Today' ? 'today' : status.when === 'Tomorrow' ? 'tomorrow' : status.when} at 9:30 ET, in <b class="mono">{untilLabel(status.inMin)}</b>.{/if}
 			</p>
 			<ol>
-				{#each shows as sh}
-					<li class:on={sh.live && status.live}>
-						<span class="mono t">{sh.time}</span>
-						<span class="s-text"><b>{sh.title}</b><span>{sh.note}</span></span>
-						{#if sh.live && status.live}<span class="onair sm"><i></i>Now</span>{/if}
+				{#each week as d, i}
+					<li class:on={d.state === 'live'} class:today={d.isToday}>
+						<span class="mono t">{d.label}</span>
+						{#if d.state === 'live'}
+							<span class="s-text"><b>BMTV, live now</b><span>9:30 AM ET · until about noon</span></span>
+							<span class="onair sm"><i></i>Live</span>
+						{:else if d.ep}
+							<a class="s-text" href={episodeHref(d.ep)}><b class="u">{d.ep.title}</b><span>{d.isToday ? 'Today’s show · watch the replay' : 'Watch the episode'}</span></a>
+							<span class="tag">Aired</span>
+						{:else}
+							<span class="s-text"><b>BMTV</b><span>9:30 AM ET · 8:30 AM CT</span></span>
+							<span class="tag" class:nxt={i === nextIdx}>{i === nextIdx ? 'Next' : 'Upcoming'}</span>
+						{/if}
 					</li>
 				{/each}
 			</ol>
 			<a class="cal" href={ics} download="bmtv-weekdays.ics">Add BMTV to your calendar <span aria-hidden="true">→</span></a>
-			<p class="note">All times Eastern. Streamed on X, YouTube and Rumble, and syndicated everywhere.</p>
+			<p class="note">All times Eastern. Live on {BMTV_WHERE.map((w) => w.t).join(', ')}, and syndicated everywhere.</p>
 		</div>
 	</section>
 
@@ -72,21 +96,13 @@
 		<div class="wrap"><BmtvPartners /></div>
 	</section>
 
+	<section class="clips wrap" id="clips" aria-label="Clips">
+		<BmtvClips heading="Clips from the show" />
+	</section>
+
 	<section class="eps wrap" id="episodes" aria-labelledby="ep-h">
-		<div class="sec-head"><h2 id="ep-h">Recent episodes</h2><span class="count">{episodes.length} episodes</span></div>
-		<ul class="grid">
-			{#each episodes as e}
-				<li><a class="ep" href={episodeHref(e)}>
-					<span class="tile t{tint(e.show)}" aria-hidden="true">
-						<span class="tile-show">{e.show}</span>
-						<span class="tile-len mono">{length(e.mins)}</span>
-						<span class="tile-play"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
-					</span>
-					<span class="kick"><span class="cat">{e.show}</span><span class="when">{agoLabel(e.ago, at)}</span></span>
-					<h3><span class="u">{e.title}</span></h3>
-				</a></li>
-			{/each}
-		</ul>
+		<div class="sec-head"><h2 id="ep-h">Recent episodes</h2><span class="count">{EPISODE_LIST.length} episodes · every weekday at 9:30 ET</span></div>
+		<div class="ep-grid"><BmtvEpisodes shape="grid" limit={EPISODE_LIST.length} /></div>
 	</section>
 </BmShell>
 
@@ -94,8 +110,8 @@
 	@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 	@keyframes unveil { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
 	@keyframes blink { 50% { opacity: .25; } }
-	h1, h2, h3, p, ol, ul { margin: 0; }
-	ol, ul { list-style: none; padding: 0; }
+	h1, h2, p, ol { margin: 0; }
+	ol { list-style: none; padding: 0; }
 	.mono { font-family: var(--mono); }
 
 	.thead { padding-top: clamp(32px, 5vw, 64px); }
@@ -130,28 +146,19 @@
 	.note { margin-top: 14px; font: 500 11.5px/1.5 var(--mono); color: var(--muted); }
 
 	.studio :global(.bp) { border-top: 0; }
+	.sched li .tag { font: 700 9px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding: 5px 6px 4px; border: 1px solid var(--line2); border-radius: 3px; white-space: nowrap; }
+	.sched li .tag.nxt { color: var(--accent-text); border-color: var(--accent); }
+	.sched li.today .t { color: var(--fg); font-weight: 600; }
+	.sched a.s-text:hover b { color: var(--accent-text); }
+	.sched .u { background-image: linear-gradient(currentColor, currentColor); background-size: 0% 1px; background-position: 0 100%; background-repeat: no-repeat; transition: background-size .45s var(--ease), color .2s; }
+	.sched a.s-text:hover .u { background-size: 100% 1px; }
+	.clips { margin-top: clamp(40px, 5vw, 64px); }
 	.eps { margin-top: clamp(48px, 6vw, 88px); padding-bottom: clamp(48px, 6vw, 88px); scroll-margin-top: 90px; }
 	.sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--fg); }
-	.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 2.4vw, 32px) clamp(16px, 2vw, 28px); margin-top: 24px; }
-	.ep { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-	.tile { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--bg2); border: 1px solid var(--line); }
-	.tile.t0 { background: color-mix(in srgb, var(--accent) 22%, var(--bg2)); }
-	.tile.t1 { background: color-mix(in srgb, var(--up) 16%, var(--bg2)); }
-	.tile.t2 { background: color-mix(in srgb, var(--down) 16%, var(--bg2)); }
-	.tile.t3 { background: color-mix(in srgb, var(--fg) 12%, var(--bg2)); }
-	.tile-show { position: absolute; left: 14px; right: 14px; bottom: 12px; font: 500 clamp(22px, 2.2vw, 30px)/.98 var(--serif); letter-spacing: -0.02em; color: var(--fg); }
-	.tile-len { position: absolute; top: 12px; right: 12px; padding: 4px 6px; border-radius: 4px; background: var(--bg); color: var(--fg2); font-size: 10.5px; }
-	.tile-play { position: absolute; top: 12px; left: 12px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--fg); color: var(--bg); }
-	.tile-play svg { width: 13px; height: 13px; fill: currentColor; margin-left: 1px; }
-	.kick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font: 700 10.5px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; }
-	.cat { color: var(--accent-text); }
-	.when { font: 500 11.5px/1.2 var(--mono); letter-spacing: 0; text-transform: none; color: var(--muted); white-space: nowrap; }
-	h3 { font: 500 clamp(19px, 1.6vw, 22px)/1.18 var(--serif); letter-spacing: -0.01em; overflow-wrap: anywhere; }
+	.ep-grid { margin-top: 24px; }
 
-	@media (max-width: 1000px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 	@media (max-width: 760px) {
 		.now { grid-template-columns: 1fr; }
 	}
-	@media (max-width: 460px) { .grid { grid-template-columns: 1fr; } }
 	@media (prefers-reduced-motion: reduce) { .thead *, .now > :global(.btp), .sched { animation: none; } .onair i { animation: none; } }
 </style>

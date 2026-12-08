@@ -1,42 +1,43 @@
 <script lang="ts">
 	/* ============================================================
 	   Bitcoin Magazine — the BMTV player.
-	   A BMTV episode from Bitcoin Magazine's YouTube channel
-	   (bmtv.ts), playing muted on its own once the player scrolls
-	   near, paused again when it scrolls away. The still stays
-	   underneath until YouTube reports the video playing, so a
-	   slow or blocked embed never shows a black box. "Sound on"
-	   unmutes it; with reduced motion nothing starts until asked,
-	   and then it starts with sound.
-	   Over the picture: whether the show is on air, the presenting
-	   sponsor's bug (bottom right, as on a broadcast) and the way
-	   to the BMTV page.
+	   On air (weekdays 9:30 ET), it shows Bitcoin Magazine's live
+	   stream; if the stream hasn't started (or the state is forced
+	   with ?bmtv=live), it falls back to the latest episode. Off air
+	   it plays the latest episode (bmtv.ts). Either way it starts
+	   muted once the player scrolls near, and pauses again when it
+	   scrolls away. The still stays underneath until YouTube reports
+	   the video playing, so a slow or blocked embed never shows a
+	   black box. "Sound on" unmutes it; with reduced motion nothing
+	   starts until asked, and then it starts with sound.
+	   Over the picture: live or the latest episode's date, the
+	   presenting sponsor's bug (as on a broadcast) and the way to
+	   the BMTV page.
 	   ============================================================ */
 	import { onMount } from 'svelte';
 	import CashApp from './CashApp.svelte';
-	import { BMTV_STREAM } from './bmtv';
+	import { BMTV_STREAM, BMTV_CHANNEL, airedLabel } from './bmtv';
 	import { BMTV_PATH } from '$lib/data/bm-articles';
 
 	let {
-		poster = '/b27/b25-ross.webp',
 		live = false,
-		show = 'The Open',
+		forced = false,
+		poster = '/b27/b25-ross.webp',
 		meta = '',
-		watching = '12.4K watching',
 		link = true
 	}: {
-		poster?: string;
 		/** the show is on air now (bmtvStatus) */
 		live?: boolean;
-		show?: string;
+		/** the state comes from ?bmtv=, not the clock: never try the live stream */
+		forced?: boolean;
+		poster?: string;
 		/** a line under the show's name */
 		meta?: string;
-		watching?: string;
 		/** the way through to the BMTV page (off on the BMTV page itself) */
 		link?: boolean;
 	} = $props();
 
-	const id = BMTV_STREAM.youtube;
+	const latest = BMTV_STREAM.latest;
 	let box = $state<HTMLDivElement | null>(null);
 	let frame = $state<HTMLIFrameElement | null>(null);
 	let load = $state(false);
@@ -44,26 +45,39 @@
 	let muted = $state(true);
 	let withSound = $state(false);
 	let origin = $state('');
+	// try the live stream only when the clock says the show is on
+	let tryLive = $state(false);
+	$effect(() => { tryLive = live && !forced; });
 	let heard = false;
 
+	const params = $derived(
+		`autoplay=1&mute=${withSound ? 0 : 1}&controls=0&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&enablejsapi=1&origin=${encodeURIComponent(origin)}`
+	);
 	const src = $derived(
-		`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&mute=${withSound ? 0 : 1}&controls=0&start=${BMTV_STREAM.start}` +
-			`&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&enablejsapi=1&origin=${encodeURIComponent(origin)}`
+		tryLive
+			? `https://www.youtube.com/embed/live_stream?channel=${BMTV_CHANNEL}&${params}`
+			: `https://www.youtube-nocookie.com/embed/${latest.video}?start=${BMTV_STREAM.start}&${params}`
 	);
 
 	const post = (o: object) => frame?.contentWindow?.postMessage(JSON.stringify({ ...o, id: 'bmtv', channel: 'widget' }), '*');
 	const cmd = (func: string, args: unknown[] = []) => post({ event: 'command', func, args });
 
+	let liveTimer = 0;
 	function onLoad() {
+		heard = false;
 		post({ event: 'listening' });
+		// the live stream gets a few seconds to start before the latest episode takes over
+		clearTimeout(liveTimer);
+		if (tryLive) liveTimer = window.setTimeout(() => { if (!playing) tryLive = false; }, 8000);
 		// an embed that never answers (an old browser, a blocker that allows the frame) still shows
-		setTimeout(() => { if (!heard) playing = true; }, 4500);
+		else setTimeout(() => { if (!heard) playing = true; }, 4500);
 	}
 	function onMessage(e: MessageEvent) {
 		if (e.source !== frame?.contentWindow) return;
 		let d: { event?: string; info?: unknown };
 		try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
 		heard = true;
+		if (d.event === 'onError' && tryLive) { tryLive = false; return; }
 		const state = d.event === 'onStateChange' ? d.info : (d.info as { playerState?: number } | undefined)?.playerState;
 		if (state === 1) playing = true;
 	}
@@ -77,40 +91,40 @@
 		origin = location.origin;
 		const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 		addEventListener('message', onMessage);
-		let seen = false;
 		const io = new IntersectionObserver(
 			([en]) => {
-				seen = en.isIntersecting;
-				if (seen && !load && !reduced) load = true;
-				else if (load && playing) cmd(seen ? 'playVideo' : 'pauseVideo');
+				if (en.isIntersecting && !load && !reduced) load = true;
+				else if (load && playing) cmd(en.isIntersecting ? 'playVideo' : 'pauseVideo');
 			},
 			{ rootMargin: '240px 0px' }
 		);
 		if (box) io.observe(box);
-		return () => { io.disconnect(); removeEventListener('message', onMessage); };
+		return () => { io.disconnect(); removeEventListener('message', onMessage); clearTimeout(liveTimer); };
 	});
 </script>
 
 <div class="btp" class:playing bind:this={box}>
 	<img class="btp-poster" src={poster} alt="" width="750" height="938" loading="lazy" />
 	{#if load}
-		<iframe
-			bind:this={frame}
-			{src}
-			title="BMTV: {BMTV_STREAM.title}"
-			allow="autoplay; encrypted-media; picture-in-picture"
-			referrerpolicy="strict-origin-when-cross-origin"
-			tabindex="-1"
-			onload={onLoad}
-		></iframe>
+		{#key src}
+			<iframe
+				bind:this={frame}
+				{src}
+				title={tryLive ? 'BMTV, live' : `BMTV: ${latest.title}`}
+				allow="autoplay; encrypted-media; picture-in-picture"
+				referrerpolicy="strict-origin-when-cross-origin"
+				tabindex="-1"
+				onload={onLoad}
+			></iframe>
+		{/key}
 	{/if}
 	<span class="btp-scrim" aria-hidden="true"></span>
 
 	<span class="btp-top">
 		{#if live}
-			<span class="btp-onair"><i></i>Live</span><span class="btp-count">{watching}</span>
+			<span class="btp-onair"><i></i>Live</span>
 		{:else}
-			<span class="btp-onair rec">Latest episode</span>
+			<span class="btp-onair rec">Latest episode · {airedLabel(latest.at)}</span>
 		{/if}
 	</span>
 
@@ -123,8 +137,8 @@
 	<span class="btp-bot">
 		<span class="btp-id">
 			<span class="btp-k">Bitcoin Magazine TV</span>
-			<span class="btp-show">{show}</span>
-			{#if meta}<span class="btp-meta">{meta}</span>{/if}
+			<span class="btp-show">BMTV</span>
+			<span class="btp-meta">{meta || (live ? 'Live markets show · weekdays 9:30 AM ET' : latest.title)}</span>
 		</span>
 		<span class="btp-acts">
 			{#if load}
@@ -136,7 +150,7 @@
 					{/if}
 				</button>
 			{/if}
-			{#if link}<a class="btp-btn solid" href={BMTV_PATH}>Watch BMTV <span aria-hidden="true">→</span></a>{/if}
+			{#if link}<a class="btp-btn solid" href={BMTV_PATH}>{live ? 'Watch live' : 'Watch BMTV'} <span aria-hidden="true">→</span></a>{/if}
 		</span>
 	</span>
 
@@ -149,12 +163,12 @@
 	iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; z-index: -2; pointer-events: none; opacity: 0; transition: opacity .8s ease; }
 	.playing iframe { opacity: 1; }
 	.playing .btp-poster { opacity: 0; }
+	.btp-scrim { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(0deg, rgba(5,5,6,.92) 0%, rgba(5,5,6,.35) 32%, rgba(5,5,6,0) 55%, rgba(5,5,6,0) 78%, rgba(5,5,6,.55) 100%); }
 	/* once the show plays it carries its own lower thirds: ours steps back to the controls */
 	.btp-id, .btp-scrim { transition: opacity .6s ease; }
 	.playing .btp-id { opacity: 0; }
 	.playing .btp-scrim { opacity: .45; }
 	.playing .btp-bot { justify-content: flex-end; }
-	.btp-scrim { position: absolute; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(0deg, rgba(5,5,6,.92) 0%, rgba(5,5,6,.35) 32%, rgba(5,5,6,0) 55%, rgba(5,5,6,0) 78%, rgba(5,5,6,.55) 100%); }
 
 	.btp-top { position: absolute; top: 16px; left: 18px; right: 18px; display: flex; align-items: center; gap: 12px; font: 500 11px/1 var(--mono); color: #d8d3ca; }
 	.btp-onair { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border-radius: 4px; background: #e0352b; color: #fff; font: 800 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; }
@@ -170,7 +184,7 @@
 	.btp-id { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 	.btp-k { font: 700 10px/1 var(--sans); letter-spacing: .16em; text-transform: uppercase; color: #f7931a; }
 	.btp-show { font: 500 clamp(28px, 3vw, 44px)/1 var(--serif); letter-spacing: -0.02em; }
-	.btp-meta { font: 500 11px/1.3 var(--mono); color: #c9c4bb; }
+	.btp-meta { font: 500 12px/1.35 var(--sans); color: #c9c4bb; max-width: 46ch; }
 	.btp-acts { display: flex; gap: 8px; flex-shrink: 0; }
 	.btp-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.28); background: rgba(10,10,11,.55); backdrop-filter: blur(8px); color: #f3eee5 !important; font: 700 12px/1 var(--sans); cursor: pointer; text-decoration: none; transition: border-color .2s, background-color .2s; }
 	.btp-btn:hover { border-color: #f7931a; }
@@ -186,7 +200,8 @@
 		.btp-play { width: 58px; height: 58px; margin: -29px 0 0 -29px; }
 		.btp-bot { left: 14px; right: 14px; bottom: 14px; flex-direction: column; align-items: flex-start; gap: 12px; }
 		.btp-k { display: none; }
-		.btp-bug { top: auto; bottom: auto; top: 12px; right: 12px; padding: 5px 8px; }
+		.btp-meta { display: none; }
+		.btp-bug { top: 12px; right: 12px; padding: 5px 8px; }
 		.btp-bug :global(.ca-by) { display: none; }
 	}
 	@media (prefers-reduced-motion: reduce) { .btp-onair i { animation: none; } }

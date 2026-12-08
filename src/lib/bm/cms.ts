@@ -14,7 +14,7 @@
    ============================================================ */
 import { articles, findArticle, moreArticles, sectionArticles, slugify, MAG_PATH, type Article, type Story0 } from '$lib/data/bm-articles';
 import { filedAt, type Snapshot } from './snapshot';
-import { episodes as rawEpisodes, shows as rawShows, opinion } from './data';
+import { episodes as rawEpisodes, clips as rawClips, shows as rawShows, opinion } from './data';
 import { glossary as rawGlossary, chapters } from './anatomy';
 import { allProducts, productHref, type Product } from '$lib/data/bm-store';
 
@@ -143,16 +143,40 @@ export interface Episode {
 	slug: string;
 	show: string;
 	title: string;
+	/** length in seconds; 0 while the day's show is still the live replay */
+	secs: number;
+	/** minutes, for the `episodes.minutes` column */
 	mins: number;
-	/** minutes before "now" that it aired */
-	ago: number;
+	/** when it went out live: 9:30 AM New York time on the day it aired (ms) */
+	at: number;
+	/** the YouTube video id (`episodes.video_url` holds the full address) */
+	video: string;
 }
+export interface Clip {
+	slug: string;
+	title: string;
+	who?: string;
+	at: number;
+	video: string;
+}
+/** 9:30 AM in New York on a date (EST in winter, EDT in summer) */
+const showStart = (day: string) => {
+	const noonUtc = Date.parse(`${day}T12:00:00Z`);
+	const ny = new Date(noonUtc).toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false });
+	const offset = 12 - Number(ny); // 5 in winter, 4 in summer
+	return Date.parse(`${day}T09:30:00Z`) + offset * 3_600_000;
+};
 const SHOWS: Show[] = rawShows.map((s) => ({ slug: slugify(s.title), title: s.title, time: s.time, note: s.note, live: !!s.live }));
-const EPISODES: Episode[] = rawEpisodes.map((e) => ({ ...e, slug: slugify(e.title) }));
+const EPISODES: Episode[] = rawEpisodes.map((e) => ({ slug: slugify(e.title), show: e.show, title: e.title, secs: e.secs, mins: Math.round(e.secs / 60), at: showStart(e.aired), video: e.video }));
+const CLIPS: Clip[] = rawClips.map((c) => ({ slug: slugify(c.title), title: c.title, who: c.who, at: showStart(c.aired), video: c.video }));
 export const episodeHref = (e: { title: string }) => `${MAG_PATH}/bmtv/${slugify(e.title)}`;
 export const listShows = async (): Promise<Show[]> => SHOWS;
 export const listEpisodes = async (): Promise<Episode[]> => EPISODES;
 export const getEpisode = async (slug: string): Promise<Episode | undefined> => EPISODES.find((e) => e.slug === slug);
+export const listClips = async (): Promise<Clip[]> => CLIPS;
+/** the same lists, for components that render without a load function */
+export const EPISODE_LIST = EPISODES;
+export const CLIP_LIST = CLIPS;
 
 /* ---------- the print edition · table: issues (each one points at the product that sells it) ---------- */
 export interface Issue {

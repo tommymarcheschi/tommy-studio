@@ -58,8 +58,8 @@ export const SAMPLE_POSTS: XPost[] = [
 	},
 	{
 		id: 'x2', ago: 41, live: true,
-		text: 'LIVE: The Open. Markets, macro and the post-quantum debate, live from the newsroom. Presented by Cash App.',
-		card: { title: 'BMTV, live every weekday at 9:30 AM ET', href: BMTV_PATH, img: '/b27/b25-ross.webp', label: 'BMTV' },
+		text: 'LIVE: BMTV. The community responds to the Bitcoin Core draft for a post-quantum upgrade. Live from the newsroom, presented by Cash App.',
+		card: { title: 'BMTV, live every weekday at 9:30 AM ET', href: BMTV_PATH, img: 'https://i.ytimg.com/vi/XtlKp0Bi8Z4/hqdefault.jpg', label: 'BMTV' },
 		replies: 96, reposts: 310, likes: 2100, views: 148000
 	},
 	{

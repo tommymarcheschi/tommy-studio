@@ -31,7 +31,7 @@
 	import SignInNote from '$lib/bm/SignInNote.svelte';
 	import {
 		lead, leadRelated, topStories, mostRead, river,
-		riverFilters, opinion, fronts, markets, shows, covers, navSections, incoming, type Story
+		riverFilters, opinion, fronts, markets, covers, navSections, incoming, type Story
 	} from '$lib/bm/data';
 	import { getLive } from '$lib/bm/live.svelte';
 	import {
@@ -47,7 +47,9 @@
 	import Placement from '$lib/bm/Placement.svelte';
 	import SampleLogo from '$lib/bm/SampleLogo.svelte';
 	import AdMapBar from '$lib/bm/AdMapBar.svelte';
-	import { bmtvStatus, BMTV_TIME } from '$lib/bm/bmtv';
+	import { bmtvStatus, bmtvForce, BMTV_TIME, ytThumb, airedLabel, lengthLabel } from '$lib/bm/bmtv';
+	import { EPISODE_LIST, episodeHref } from '$lib/bm/cms';
+	import { page } from '$app/state';
 	import { SAMPLE_PARTNERS } from '$lib/bm/ads';
 	import { SUBSCRIBE_HREF, STORE_PATH } from '$lib/data/bm-store';
 
@@ -72,9 +74,11 @@
 	const hvLeft = $derived(HALVING_TO - tip);
 	const hvProgress = $derived((tip - HALVING_FROM) / (HALVING_TO - HALVING_FROM));
 	const hvEta = $derived(monthYear(blocksAhead(hvLeft, at)));
-	const upNext = shows.filter((sh) => !sh.live).slice(0, 2);
-	// BMTV is on air 9:30–noon ET on weekdays; every "On air" on the page reads this
-	const tv = $derived(bmtvStatus(live.now));
+	// BMTV is one show, on air 9:30–noon ET on weekdays; every "On air" on the page reads this
+	// (?bmtv=live or ?bmtv=off shows either state, for a demo)
+	const tv = $derived(bmtvStatus(live.now, bmtvForce(page.url)));
+	const latestEp = EPISODE_LIST[0];
+	const earlierEps = EPISODE_LIST.slice(1, 3);
 	const onAir = $derived(tv.live);
 	const nextLive = $derived(tv.when === 'Today' ? 'today' : tv.when === 'Tomorrow' ? 'tomorrow' : tv.when);
 
@@ -380,25 +384,33 @@
 
 			<aside class="rail" aria-label="Markets and most read">
 				<div class="tvw">
-					<a class="tvw-screen" href={onAir ? BMTV_PATH : '#bmtv'} aria-label={onAir ? 'Watch The Open, live now on Bitcoin Magazine TV' : 'BMTV: live every weekday at 9:30 AM ET. Watch the latest episode'}>
-						<img src="/b27/b25-ross.webp" alt="" width="750" height="938" />
+					<a class="tvw-screen" href={onAir ? BMTV_PATH : episodeHref(latestEp)} aria-label={onAir ? 'BMTV is live now: watch' : `BMTV, latest episode: ${latestEp.title}`}>
+						<img src={onAir ? '/b27/b25-ross.webp' : ytThumb(latestEp.video)} alt="" width="750" height="938" />
 						<span class="tvw-scrim"></span>
 						<span class="tvw-top">
-							{#if onAir}<span class="onair-tag"><i></i>On air</span><span class="mono">12.4K watching</span>
-							{:else}<span class="onair-tag off">Next live {nextLive}</span><span class="mono">9:30 ET · 8:30 CT</span>{/if}
+							{#if onAir}<span class="onair-tag"><i></i>On air</span><span class="mono">Live until about noon ET</span>
+							{:else}<span class="onair-tag off">Latest episode · {airedLabel(latestEp.at)}</span>{/if}
 						</span>
 						<span class="tvw-play" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" /></svg></span>
-						<span class="tvw-bot">
-							<span class="eyebrow">Bitcoin Magazine TV</span>
-							<span class="tvw-title">The Open</span>
-							<span class="mono tvw-meta">Markets & macro, live · 9:30 AM ET</span>
-						</span>
+						{#if onAir}
+							<span class="tvw-bot">
+								<span class="eyebrow">Bitcoin Magazine TV · live</span>
+								<span class="tvw-title">BMTV</span>
+								<span class="mono tvw-meta">Markets & macro, live from the newsroom</span>
+							</span>
+						{/if}
 					</a>
-					<ul class="tvw-next" aria-label="Up next on BMTV">
-						{#each upNext as sh}
-							<li><span class="mono">{sh.time}</span><b>{sh.title}</b></li>
+					{#if !onAir}
+						<p class="tvw-cap">
+							<a href={episodeHref(latestEp)}><span class="u">{latestEp.title}</span></a>
+							<span class="mono">BMTV · next live {nextLive}, 9:30 ET / 8:30 CT</span>
+						</p>
+					{/if}
+					<ul class="tvw-next" aria-label="Previous BMTV episodes">
+						{#each earlierEps as e (e.slug)}
+							<li><a href={episodeHref(e)}><span class="mono">{airedLabel(e.at).replace(',', '')}</span><b>{e.title}</b></a></li>
 						{/each}
-						<li class="tvw-all"><a class="more" href="{BMTV_PATH}#schedule">Full schedule →</a></li>
+						<li class="tvw-all"><a class="more" href="#bmtv">Clips and episodes ↓</a></li>
 					</ul>
 				</div>
 				<div class="mostread">
@@ -855,9 +867,14 @@
 	.tvw-bot { position: absolute; left: 16px; right: 76px; bottom: 14px; display: flex; flex-direction: column; gap: 7px; }
 	.tvw-bot .eyebrow { color: #f7931a; }
 	.tvw-title { font: 500 28px/1 var(--serif); letter-spacing: -0.015em; }
+	.tvw-cap { display: flex; flex-direction: column; gap: 6px; padding: 12px 0 4px; }
+	.tvw-cap a { font: 500 19px/1.18 var(--serif); letter-spacing: -0.01em; }
+	.tvw-cap .mono { font-size: 10.5px; color: var(--muted); }
 	.tvw-meta { font-size: 10.5px; color: #b8b3aa; }
-	.tvw-next li { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--muted); }
-	.tvw-next li b { font: 500 16.5px/1.2 var(--serif); color: var(--fg); }
+	.tvw-next li { padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+	.tvw-next li a:not(.more) { display: grid; grid-template-columns: 76px 1fr; gap: 10px; align-items: baseline; }
+	.tvw-next li b { font: 500 16.5px/1.2 var(--serif); color: var(--fg); transition: color .2s; }
+	.tvw-next li a:hover b { color: var(--accent-text); }
 	.tvw-next li.tvw-all { display: block; border-bottom: none; padding-bottom: 0; }
 
 	.mk { padding: 24px 24px 20px; --pc-h: 230px; }

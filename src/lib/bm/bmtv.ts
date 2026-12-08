@@ -1,24 +1,42 @@
 /* ============================================================
    Bitcoin Magazine (concept demo) — BMTV's clock and stream.
 
-   BMTV goes live every weekday at 9:30 AM Eastern (8:30 Central).
-   bmtvStatus() says, from the page's one clock, whether it is on
-   air now or how long until it is, so every "On air" on the site
-   tells the truth. bmtvIcs() is the calendar file behind "Add to
-   calendar": one event a weekday, in New York time.
+   BMTV is one show, live every weekday at 9:30 AM Eastern (8:30
+   Central) for about two hours. bmtvStatus() says, from the page's
+   one clock, whether it is on air now or how long until it is, so
+   every "On air" on the site tells the truth. bmtvIcs() is the
+   calendar file behind "Add to calendar".
 
-   The player plays a recent BMTV episode from Bitcoin Magazine's
-   YouTube channel, the way bitcoinmagazine.com embeds it today.
-   Real build: the live stream's id while the show is on, the
-   newest episode otherwise, from the `episodes` table.
+   On air, the player shows the channel's live stream (and falls
+   back to the latest episode if the stream hasn't started). Off
+   air, it plays the latest episode, and the band beside it offers
+   the recent episodes and the clips (data.ts, cms.ts).
+   ?bmtv=live or ?bmtv=off on a page shows that state whatever the
+   hour, for a demo.
    ============================================================ */
+import { EPISODE_LIST } from './cms';
 
+/** Bitcoin Magazine's YouTube channel: its live stream is BMTV while the show is on */
+export const BMTV_CHANNEL = 'UCtOV5M-T3GcsJAq8QKaf0lg';
 export const BMTV_STREAM = {
-	youtube: 'XtlKp0Bi8Z4',
-	title: 'Community responds to the Bitcoin Core draft for a post-quantum upgrade',
+	/** the newest episode: what plays when the show is off air */
+	latest: EPISODE_LIST[0],
 	/** seconds in: past the "stream starting soon" card, with the hosts on air */
 	start: 1200
 };
+export const ytThumb = (id: string) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+export const ytWatch = (id: string) => `https://www.youtube.com/watch?v=${id}`;
+export const BMTV_SHORTS = 'https://www.youtube.com/@BitcoinMagazine/shorts';
+
+/** 2:29:46 */
+export function lengthLabel(secs: number) {
+	if (!secs) return 'Full show';
+	const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+	const p = (n: number) => String(n).padStart(2, '0');
+	return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
+}
+/** "Mon, Dec 7" in New York time */
+export const airedLabel = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'America/New_York' });
 
 export const BMTV_TIME = { days: 'Every weekday', et: '9:30 AM ET', ct: '8:30 AM CT' };
 export const BMTV_TAGLINE = 'The world’s premier live markets show for the Bitcoin era.';
@@ -53,15 +71,25 @@ export interface BmtvStatus {
 	inMin: number;
 	/** "Today", "Tomorrow" or the weekday of the next show */
 	when: string;
+	/** shown because of ?bmtv=, not the clock */
+	forced?: boolean;
 }
 
-export function bmtvStatus(now: number): BmtvStatus {
+export type BmtvForce = 'live' | 'off' | null;
+/** ?bmtv=live / ?bmtv=off, for showing a state in a demo */
+export const bmtvForce = (url: URL): BmtvForce => {
+	const v = url.searchParams.get('bmtv');
+	return v === 'live' || v === 'off' ? v : null;
+};
+
+export function bmtvStatus(now: number, force: BmtvForce = null): BmtvStatus {
 	const { day, mins } = newYork(now);
-	if (weekday(day) && mins >= START && mins < END) return { live: true, inMin: 0, when: 'Now' };
+	if (force === 'live') return { live: true, inMin: 0, when: 'Now', forced: true };
+	if (force !== 'off' && weekday(day) && mins >= START && mins < END) return { live: true, inMin: 0, when: 'Now' };
 	for (let d = 0; d <= 7; d++) {
 		const wd = (day + d) % 7;
 		if (!weekday(wd) || (d === 0 && mins >= START)) continue;
-		return { live: false, inMin: d * 1440 + START - mins, when: d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : DAYS[wd] };
+		return { live: false, inMin: d * 1440 + START - mins, when: d === 0 ? 'Today' : d === 1 ? 'Tomorrow' : DAYS[wd], forced: force === 'off' || undefined };
 	}
 	return { live: false, inMin: 0, when: 'Monday' };
 }

@@ -12,6 +12,7 @@
    ============================================================ */
 import { MAG_PATH, BMTV_PATH, ARTICLE_PATH } from '$lib/data/bm-articles';
 import { STORE_PATH, SUBSCRIBE_HREF } from '$lib/data/bm-store';
+import { EPISODE_LIST, episodeHref } from './cms';
 
 export type PageStatus =
 	/** has a page in this demo */
@@ -65,8 +66,8 @@ export const SITEMAP: SiteGroup[] = [
 		name: 'Watch & listen',
 		base: MAG_PATH,
 		pages: [
-			{ path: '/bmtv', title: 'BMTV', what: 'What is on air, today’s schedule, recent episodes', status: 'built', href: BMTV_PATH, tables: ['shows', 'episodes'] },
-			{ path: '/bmtv/[slug]', title: 'Episode', what: 'One episode, and what to watch next', status: 'built', href: m('/bmtv/the-treasury-company-trade-after-the-index-scare'), tables: ['episodes', 'shows'] },
+			{ path: '/bmtv', title: 'BMTV', what: 'One show, live weekdays at 9:30 AM ET: the player (live, or the latest episode), this week, the clips and recent episodes', status: 'built', href: BMTV_PATH, tables: ['shows', 'episodes'] },
+			{ path: '/bmtv/[slug]', title: 'Episode', what: 'One episode, and what to watch next', status: 'built', href: episodeHref(EPISODE_LIST[1]), tables: ['episodes', 'shows'] },
 			{ path: 'Podcast', title: 'Bitcoin Magazine Podcast', what: 'Stays on Spotify and Apple Podcasts', status: 'external', href: 'https://open.spotify.com/show/1IxBiqXrUwWUgwiQwKWwxk', tables: [] }
 		]
 	},

@@ -188,23 +188,34 @@ export const markets = [
 
 /** BMTV programming. */
 export const shows = [
-	{ time: '9:30 AM', title: 'The Open', note: 'Markets open & the macro tape', live: true },
-	{ time: '12:00 PM', title: 'Bitcoin Brief', note: 'The day in five minutes' },
-	{ time: '4:00 PM', title: 'The Close', note: 'Flows, treasuries & what moved' },
-	{ time: 'Thu', title: 'The Signal', note: 'Long-form sit-downs with builders' }
+	{ time: '9:30 AM', title: 'BMTV', note: 'The live markets show, every weekday', live: true }
 ];
 
-/** Recent BMTV episodes, newest first. `ago` is minutes before "now", like a story. */
-export const episodes: { show: string; title: string; mins: number; ago: number }[] = [
-	{ show: 'The Close', title: 'Strategy jumps 8% after the MSCI decision. What moved, and why', mins: 28, ago: 1280 },
-	{ show: 'Bitcoin Brief', title: 'ETF flows turn positive, Jordan lets banks hold bitcoin', mins: 5, ago: 1520 },
-	{ show: 'The Open', title: 'Bitcoin reclaims $60K. Is the November range back in play?', mins: 46, ago: 1670 },
-	{ show: 'The Signal', title: 'Shinobi on the quantum question and why the fix should be boring', mins: 62, ago: 2900 },
-	{ show: 'The Close', title: 'Hashprice hits a cycle low. Which miners are exposed', mins: 31, ago: 2720 },
-	{ show: 'Bitcoin Brief', title: 'Core 31.0 release candidate, Abu Dhabi lists a spot ETF', mins: 5, ago: 2960 },
-	{ show: 'The Open', title: 'The treasury-company trade after the index scare', mins: 44, ago: 3110 },
-	{ show: 'The Signal', title: 'Inside the print shop: how a Bitcoin Magazine issue gets made', mins: 54, ago: 12980 }
-].sort((a, b) => a.ago - b.ago);
+/*
+ * BMTV is one show: live every weekday at 9:30 AM ET (8:30 CT), for about two hours.
+ * These are its real recent episodes and clips, from Bitcoin Magazine's YouTube channel
+ * (its feed and bitcoinmagazine.com's BMTV playlist, December 8, 2026), so every link
+ * and player in the demo opens the real thing.
+ * `aired` is the day the episode went out live; `secs` its length, 0 while the day's
+ * show is still the live replay.
+ */
+export const episodes: { show: string; title: string; aired: string; secs: number; video: string }[] = [
+	{ show: 'BMTV', title: 'Community Responds to Bitcoin Core Draft for Post-Quantum Upgrade', aired: '2026-12-08', secs: 0, video: 'XtlKp0Bi8Z4' },
+	{ show: 'BMTV', title: 'Bitcoin’s Quantum Leap & Satoshi’s Coins', aired: '2026-12-07', secs: 8986, video: 'OhrSJd2u1po' },
+	{ show: 'BMTV', title: '“Welcome to the Singularity”: Bitcoin’s AI Selloff', aired: '2026-12-04', secs: 8756, video: 'FkOY2qGXAMA' },
+	{ show: 'BMTV', title: 'Bitcoin Drops 10% to $50K on AI-Cryptography Risk', aired: '2026-12-03', secs: 7415, video: 'c2YXPfWC0hs' },
+	{ show: 'BMTV', title: 'Bitcoin’s Worst Month Since 2022: Is the Bottom In?', aired: '2026-12-02', secs: 7136, video: 'RJmADYl8kjA' },
+	{ show: 'BMTV', title: 'Bitcoin Faces Longest Bear Market in History: 2027 Outlook', aired: '2026-12-01', secs: 6650, video: '-wZoyl294JE' }
+];
+
+/** BMTV's clips: the channel's Shorts cut from the shows, newest first. Vertical video. */
+export const clips: { title: string; who?: string; aired: string; video: string }[] = [
+	{ title: 'Bitcoin is safe, but the clock is ticking', who: 'Felipe Demartini, UTXO Management', aired: '2026-12-07', video: 'Peac88WlDFU' },
+	{ title: 'The NSA’s cryptography mistake risks ceding the AI race to China', who: 'Peter Tchir, Academy Securities', aired: '2026-12-07', video: '16S1h76C31k' },
+	{ title: 'Quantum fear is outselling Bitcoin’s fixes', who: 'Adam Back', aired: '2026-12-07', video: 'L6ldNlHQlL4' },
+	{ title: 'Quantum news is bringing Bitcoin to consensus faster', who: 'Adam Back', aired: '2026-12-07', video: '_LB4YJd1fLE' },
+	{ title: 'The two upgrades that could make Bitcoin quantum-proof', who: 'Rob Hamilton', aired: '2026-12-07', video: '_qCM-125xTA' }
+];
 
 /** Print archive — real covers from the store. Each links to the product that carries the same photograph. */
 const cover = (t: string, img: string) => {
