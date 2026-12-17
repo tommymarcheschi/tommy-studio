@@ -39,6 +39,10 @@
 				<p>
 					Inspired by <a href="https://scarce.city" target="_blank" rel="noopener" class="text-accent hover:underline">Scarce City</a>'s pioneering Bitcoin art auctions, Tommy and developer Erik Jacobi built <a href="https://satoshihouse.auction" target="_blank" rel="noopener" class="text-accent hover:underline">Satoshi House Auctions</a> — a Bitcoin-native auction house for fine art and artifacts. That platform, combined with a growing collection of over 200 works co-built with David Bailey (CEO of Nakamoto Inc), became the foundation for <a href="https://museum.b.tc" target="_blank" rel="noopener" class="text-accent hover:underline">BMAG (Bitcoin Museum & Art Gallery)</a>. A founding member alongside David Bailey, curator Dennis Koch, and Erik Jacobi, Tommy helped launch BMAG in Nashville on Genesis Day, January 3, 2026 — a permanent home for Bitcoin's cultural history.
 				</p>
+
+				<p>
+					Tommy also plays the Gundam Card Game, and he wanted the perfect tool for building decks for it — so he's building it. <a href="https://gdeck.mobile" target="_blank" rel="noopener" class="text-accent hover:underline">GDECK</a> is a free deck builder for the game: it searches every English card, checks tournament legality as you build, sims matchups, and needs no account.
+				</p>
 			</div>
 
 			<!-- Quick info -->

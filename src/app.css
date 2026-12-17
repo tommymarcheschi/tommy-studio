@@ -8,6 +8,30 @@
 @import '@fontsource/eb-garamond/500.css';
 @import '@fontsource/eb-garamond/600.css';
 
+/* Chakra Petch (OFL, static/fonts/chakra-petch-OFL.txt): GDECK's display face, for the
+   homepage's GDECK link. Latin only; browsers fetch it only where it's used. */
+@font-face {
+	font-family: 'Chakra Petch';
+	font-style: normal;
+	font-weight: 500;
+	font-display: swap;
+	src: url('/fonts/chakra-petch-500-latin.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Chakra Petch';
+	font-style: normal;
+	font-weight: 600;
+	font-display: swap;
+	src: url('/fonts/chakra-petch-600-latin.woff2') format('woff2');
+}
+@font-face {
+	font-family: 'Chakra Petch';
+	font-style: normal;
+	font-weight: 700;
+	font-display: swap;
+	src: url('/fonts/chakra-petch-700-latin.woff2') format('woff2');
+}
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

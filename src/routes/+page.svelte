@@ -4,6 +4,7 @@
 	import { browser } from '$app/environment';
 	import { viewMode, showNavToggle } from '$lib/viewMode';
 	import { thumbUrl } from '$lib/utils/image';
+	import GdeckLink from '$lib/GdeckLink.svelte';
 
 	let { data } = $props();
 	const artworks = data.artworks;
@@ -79,32 +80,36 @@
 		<p class="text-lg lg:text-xl leading-relaxed">{siteConfig.bio}</p>
 	</section>
 
-	<!-- CTA: Auction Live or Visit BMAG fallback -->
-	{#if settings.auction_live && settings.auction_url}
-		<a href={settings.auction_url} target="_blank" rel="noopener" class="block mb-16 lg:mb-20 group no-underline">
-			<div class="py-4 hover:bg-neutral-50 dark:hover:bg-neutral-900/50 transition-colors inline-block">
-				<div class="flex items-center gap-3 mb-1">
-					<span class="relative flex h-2.5 w-2.5">
-						<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span>
-						<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-accent"></span>
-					</span>
-					<span class="text-sm font-semibold uppercase tracking-wider">Auction Live</span>
+	<!-- Projects: Auction Live (or Visit BMAG) beside GDECK; side by side when they fit -->
+	<div class="mb-16 lg:mb-20 flex flex-wrap items-center gap-x-6 gap-y-4">
+		{#if settings.auction_live && settings.auction_url}
+			<a href={settings.auction_url} target="_blank" rel="noopener" class="block group no-underline">
+				<div class="py-4 hover:bg-neutral-50 dark:hover:bg-neutral-900/50 transition-colors inline-block">
+					<div class="flex items-center gap-3 mb-1">
+						<span class="relative flex h-2.5 w-2.5">
+							<span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-accent opacity-75"></span>
+							<span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-accent"></span>
+						</span>
+						<span class="text-sm font-semibold uppercase tracking-wider">Auction Live</span>
+					</div>
+					<p class="font-serif italic text-lg">{settings.auction_title}</p>
+					<span class="inline-block mt-1 text-sm text-accent group-hover:underline">Bid Now &rarr;</span>
 				</div>
-				<p class="font-serif italic text-lg">{settings.auction_title}</p>
-				<span class="inline-block mt-1 text-sm text-accent group-hover:underline">Bid Now &rarr;</span>
-			</div>
-		</a>
-	{:else}
-		<a href="https://museum.b.tc" target="_blank" rel="noopener" class="block mb-16 lg:mb-20 group no-underline">
-			<div class="py-5 px-6 inline-flex items-center gap-5 transition-all duration-300 group-hover:bg-neutral-900 dark:group-hover:bg-neutral-100 group-hover:px-8">
-				<img src="/bmag-camel.svg" alt="BMAG" class="h-8 logo-img transition-all duration-300 group-hover:invert dark:group-hover:invert-0" />
-				<div class="transition-colors duration-300">
-					<p class="font-medium group-hover:text-white dark:group-hover:text-neutral-900">Visit BMAG — Bitcoin Museum & Art Gallery</p>
-					<span class="inline-block mt-1 text-sm text-accent">museum.b.tc &rarr;</span>
+			</a>
+		{:else}
+			<!-- -mr-4 on hover offsets the padding growth, so GDECK beside it doesn't shift -->
+			<a href="https://museum.b.tc" target="_blank" rel="noopener" class="block group no-underline">
+				<div class="py-5 px-6 inline-flex items-center gap-5 transition-all duration-300 group-hover:bg-neutral-900 dark:group-hover:bg-neutral-100 group-hover:px-8 group-hover:-mr-4">
+					<img src="/bmag-camel.svg" alt="BMAG" class="h-8 logo-img transition-all duration-300 group-hover:invert dark:group-hover:invert-0" />
+					<div class="transition-colors duration-300">
+						<p class="font-medium group-hover:text-white dark:group-hover:text-neutral-900">Visit BMAG — Bitcoin Museum & Art Gallery</p>
+						<span class="inline-block mt-1 text-sm text-accent">museum.b.tc &rarr;</span>
+					</div>
 				</div>
-			</div>
-		</a>
-	{/if}
+			</a>
+		{/if}
+		<GdeckLink />
+	</div>
 
 	<!-- View Toggle (inline) -->
 	<div class="flex items-center gap-1 mb-10" bind:this={toggleEl}>
