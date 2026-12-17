@@ -6,7 +6,8 @@ export const siteConfig = {
 		{ name: 'BTC Inc', url: 'https://b.tc' },
 		{ name: 'BMAG', url: 'https://museum.b.tc' },
 		{ name: 'Satoshi House Auctions', url: 'https://www.satoshihouse.auction/' },
-		{ name: 'Bitcoin War Bonds', url: 'https://www.bitcoinwarbonds.law/' }
+		{ name: 'Bitcoin War Bonds', url: 'https://www.bitcoinwarbonds.law/' },
+		{ name: 'GDECK', url: 'https://gdeck.mobile' }
 	],
 	social: [
 		{ platform: 'X', url: 'https://x.com/YungGucciT', handle: '@YungGucciT' }
