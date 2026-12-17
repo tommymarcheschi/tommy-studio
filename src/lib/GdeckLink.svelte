@@ -5,7 +5,8 @@
 	// guide): Chakra Petch, the slanted arrow-G in brand red-orange, and the
 	// locked 45° bevel on the top-right and bottom-left corners.
 	//
-	// At rest it's quiet: a hairline bevel on the page ground. On hover or
+	// At rest it's as quiet as the BMAG link: no frame, just the G and the
+	// type on the page ground (the frame matches the page). On hover or
 	// keyboard focus it turns into a GDECK panel (zinc-950 with a faint grid and
 	// a brand glow), hazard stripes slide in on the left edge, the frame lights
 	// brand, and the G dashes forward off an afterimage with a glint, the same
@@ -65,8 +66,8 @@
 		   cut − 2 + √2 */
 		--cut-in: 13.414px;
 
-		/* light page: hairline frame, white ground, on-light logo (brand-500) */
-		--frame: #d4d4d4;
+		/* light page: frame hidden on the white ground, on-light logo (brand-500) */
+		--frame: #ffffff;
 		--fill: #ffffff;
 		--ink: #171717;
 		--muted: #737373;
@@ -90,7 +91,7 @@
 	}
 
 	:global(.dark) .gdeck {
-		--frame: #27272a;
+		--frame: #0a0a0a;
 		--fill: #0a0a0a;
 		--ink: #f4f4f5;
 		--muted: #a1a1aa;
